@@ -21,7 +21,7 @@ export default function App() {
             }
           />
           {/* 각 화면 내용은 해당 기능에서 채운다 */}
-          <Route path="browse" element={<h1>둘러보기</h1>} />
+          <Route path="browse" element={<RecipeBrowse />} />
           <Route path="search" element={<SearchPage />} />
           <Route element={<RequireAuth />}>
             <Route path="mypage" element={<h1>마이페이지</h1>} />
