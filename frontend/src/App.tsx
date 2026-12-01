@@ -1,4 +1,5 @@
 import { BrowserRouter, Route, Routes } from 'react-router'
+import { RecipeBrowse } from './components/recipe/RecipeBrowse.tsx'
 import AppLayout from './layout/AppLayout.tsx'
 import { SearchPage } from './pages/SearchPage.tsx'
 
