@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { autocompleteIngredients, type Ingredient } from '../../api/onboarding'
 
 interface IngredientPickerProps {
@@ -22,6 +22,7 @@ export function IngredientPicker({ id, label, hint, variant, selected, onChange,
   const [open, setOpen] = useState(false)
   const [failedQ, setFailedQ] = useState<string | null>(null)
   const [retry, setRetry] = useState(0)
+  const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     const q = query.trim()
@@ -79,6 +80,7 @@ export function IngredientPicker({ id, label, hint, variant, selected, onChange,
         </p>
       </div>
       <input
+        ref={inputRef}
         id={id}
         className="ingredient-picker__input"
         role="combobox"
@@ -108,6 +110,8 @@ export function IngredientPicker({ id, label, hint, variant, selected, onChange,
             onClick={() => {
               setFailedQ(null)
               setRetry((n) => n + 1)
+              // 버튼으로 옮겨 가며 blur로 닫힌 후보 목록을 onFocus로 다시 연다
+              inputRef.current?.focus()
             }}
           >
             다시 시도
