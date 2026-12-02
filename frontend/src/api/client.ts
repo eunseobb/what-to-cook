@@ -50,6 +50,9 @@ function refreshTokens(): Promise<boolean> {
   return refreshing
 }
 
+/** 진행 중인 토큰 재발급이 있으면 끝날 때까지 기다린다. 재발급 실패는 무시한다. */
+export const waitForRefresh = () => (refreshing ?? Promise.resolve(false)).catch(() => false)
+
 function withToken(request: Request) {
   const token = tokenStorage.get()
   if (token) request.headers.set('Authorization', `Bearer ${token}`)

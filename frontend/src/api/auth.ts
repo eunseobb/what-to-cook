@@ -1,4 +1,4 @@
-import { API_BASE_URL, tokenStorage, type Tokens } from './client'
+import { API_BASE_URL, tokenStorage, waitForRefresh, type Tokens } from './client'
 
 // 백엔드 AuthController(/api/auth)와 같은 모양.
 // shortcut: 손으로 맞춘 타입과 fetch 호출이다. schema.d.ts가 OpenAPI로 생성되면(npm run gen:api) api 클라이언트로 바꾼다.
@@ -33,6 +33,8 @@ export async function signup(request: SignupRequest) {
 
 // 서버의 Refresh 토큰을 폐기한다. 서버 호출이 실패해도 이 기기의 토큰은 지워 로그아웃시킨다.
 export async function logout() {
+  // 진행 중인 재발급이 끝난 뒤에 읽어야 회전된 최신 Refresh 토큰을 폐기하고, 재발급이 지운 토큰을 다시 쓰지 못한다
+  await waitForRefresh()
   const refreshToken = tokenStorage.getRefresh()
   tokenStorage.clear()
   if (refreshToken) await post('/api/auth/logout', { refreshToken }).catch(() => {})
