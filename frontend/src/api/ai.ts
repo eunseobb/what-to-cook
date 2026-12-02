@@ -74,13 +74,21 @@ const sleep = (ms: number, signal: AbortSignal) =>
  * 같은 재료로 만든 레시피가 있으면 바로 돌려받는다. 실패하면 ApiError(code = 백엔드 ErrorCode)를 던진다.
  */
 export async function recommendWithAi(ingredients: string[], signal: AbortSignal): Promise<AiRecipe[]> {
-  let job = await unwrap(client.POST('/api/recommendations/ai', { body: { ingredients }, signal }))
-  const deadline = Date.now() + POLL_LIMIT_MS
-  while (job.status === 'PENDING') {
-    if (Date.now() > deadline) throw new ApiError(504, 'AI 레시피 생성 시간이 초과되었습니다.', 'AI004')
-    await sleep(POLL_INTERVAL_MS, signal)
-    const { jobId } = job
-    job = await unwrap(client.GET('/api/recommendations/ai/{jobId}', { params: { path: { jobId } }, signal }))
+  // 제한 시간은 최초 요청부터 센다. 서버가 POST·GET을 붙잡고 있어도 이 시점에 끊는다.
+  const timeout = AbortSignal.timeout(POLL_LIMIT_MS)
+  const limited = AbortSignal.any([signal, timeout])
+  let job: AiRecommendationResponse
+  try {
+    job = await unwrap(client.POST('/api/recommendations/ai', { body: { ingredients }, signal: limited }))
+    while (job.status === 'PENDING') {
+      await sleep(POLL_INTERVAL_MS, limited)
+      const { jobId } = job
+      job = await unwrap(client.GET('/api/recommendations/ai/{jobId}', { params: { path: { jobId } }, signal: limited }))
+    }
+  } catch (e) {
+    // 화면 이탈로 인한 취소는 그대로 두고, 제한 시간 만료만 재시도 가능한 타임아웃으로 바꾼다
+    if (timeout.aborted && !signal.aborted) throw new ApiError(504, 'AI 레시피 생성 시간이 초과되었습니다.', 'AI004')
+    throw e
   }
   if (job.status === 'FAILED') {
     throw new ApiError(200, job.errorMessage ?? 'AI 레시피를 만들지 못했습니다.', job.errorCode)
