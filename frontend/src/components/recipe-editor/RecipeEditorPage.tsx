@@ -116,6 +116,13 @@ function move<T>(list: T[], from: number, to: number) {
   return next
 }
 
+/** 편집 대상(recipeId·from)이 바뀌면 key로 다시 마운트해 이전 레시피 폼으로 새 대상을 저장하지 않게 한다. */
+export function RecipeEditorRoute() {
+  const { recipeId } = useParams()
+  const [searchParams] = useSearchParams()
+  return <RecipeEditorPage key={`${recipeId ?? ''}:${searchParams.get('from') ?? ''}`} />
+}
+
 // 레시피 작성(/recipes/new), AI 레시피 불러와 작성(/recipes/new?from=<AI 레시피 id>), 수정(/recipes/:recipeId/edit)
 export function RecipeEditorPage() {
   const { recipeId } = useParams()

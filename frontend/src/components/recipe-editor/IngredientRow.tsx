@@ -22,7 +22,7 @@ interface IngredientRowProps {
 export function IngredientRow({ value, onChange, onRemove }: IngredientRowProps) {
   const listId = useId()
   const [focused, setFocused] = useState(false)
-  const [options, setOptions] = useState<IngredientOption[]>([])
+  const [results, setResults] = useState<{ q: string; items: IngredientOption[] }>({ q: '', items: [] })
   const [active, setActive] = useState(0)
   const query = value.ingredientId ? '' : value.name.trim()
 
@@ -31,11 +31,11 @@ export function IngredientRow({ value, onChange, onRemove }: IngredientRowProps)
     const controller = new AbortController()
     const timer = setTimeout(() => {
       autocompleteIngredients(query, controller.signal)
-        .then((result) => {
-          setOptions(result)
+        .then((items) => {
+          setResults({ q: query, items })
           setActive(0)
         })
-        .catch(() => setOptions([]))
+        .catch(() => setResults({ q: query, items: [] }))
     }, 200)
     return () => {
       clearTimeout(timer)
@@ -43,12 +43,14 @@ export function IngredientRow({ value, onChange, onRemove }: IngredientRowProps)
     }
   }, [query])
 
-  const open = focused && query !== '' && options.length > 0
+  // 지금 입력에 대한 후보만 보여주고 고르게 한다. 응답 대기 중 이전 검색어 후보가 확정되지 않게 한다.
+  const options = query && results.q === query ? results.items : []
+  const open = focused && options.length > 0
   const unmatched = !focused && value.name.trim() !== '' && value.ingredientId === null
 
   function select(option: IngredientOption) {
     onChange({ ...value, ingredientId: option.id, name: option.name })
-    setOptions([])
+    setResults({ q: '', items: [] })
   }
 
   function handleKeyDown(e: KeyboardEvent) {
@@ -60,7 +62,7 @@ export function IngredientRow({ value, onChange, onRemove }: IngredientRowProps)
       e.preventDefault()
       select(options[active])
     } else if (e.key === 'Escape') {
-      setOptions([])
+      setResults({ q: '', items: [] })
     }
   }
 
