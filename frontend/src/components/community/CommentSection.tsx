@@ -107,16 +107,20 @@ export function CommentSection({ recipeId }: { recipeId: number }) {
   const [replyTo, setReplyTo] = useState<number | null>(null)
 
   const applyPage = useCallback((page: CursorPage<CommentItem>, append: boolean) => {
-    setComments((prev) => (append ? [...prev, ...page.items] : page.items))
+    // 등록하며 먼저 붙여 둔 내 댓글이 '더 보기'로 다시 오면 거른다
+    setComments((prev) => {
+      if (!append) return page.items
+      const seen = new Set(prev.map((c) => c.id))
+      return [...prev, ...page.items.filter((c) => !seen.has(c.id))]
+    })
     setNextCursor(page.hasNext ? page.nextCursor : null)
     setError(null)
   }, [])
 
-  /** cursor가 없으면 처음부터 다시 불러온다(등록 직후 새 댓글을 보이게 할 때). */
-  async function load(cursor?: string) {
+  async function loadMore(cursor: string) {
     setLoading(true)
     try {
-      applyPage(await fetchComments(recipeId, cursor), cursor !== undefined)
+      applyPage(await fetchComments(recipeId, cursor), true)
     } catch (e) {
       setError(errorMessage(e))
     } finally {
@@ -137,10 +141,25 @@ export function CommentSection({ recipeId }: { recipeId: number }) {
 
   async function submit(content: string, parentId?: number) {
     try {
-      await createComment(recipeId, content, parentId)
+      const id = await createComment(recipeId, content, parentId)
+      // 오래된 순 목록이라 첫 페이지를 다시 받으면 새 댓글이 안 보일 수 있어, 응답 id로 목록·스레드 끝에 바로 붙인다.
+      // shortcut: 등록 응답에 작성자 정보가 없어 작성자를 '나'로 표시한다, 새로고침하면 실제 닉네임이 보인다
+      const mine: CommentItem = {
+        id,
+        content,
+        authorId: null,
+        authorNickname: '나',
+        deleted: false,
+        hidden: false,
+        createdAt: new Date().toISOString(),
+        replies: [],
+      }
+      setComments((prev) =>
+        parentId === undefined
+          ? [...prev, mine]
+          : prev.map((c) => (c.id === parentId ? { ...c, replies: [...c.replies, mine] } : c)),
+      )
       setReplyTo(null)
-      // shortcut: 등록 후 첫 페이지부터 다시 불러온다, 댓글이 많아지면 새 댓글만 목록에 붙인다
-      await load()
       return true
     } catch (e) {
       window.alert(errorMessage(e))
@@ -187,7 +206,7 @@ export function CommentSection({ recipeId }: { recipeId: number }) {
         ))}
       </ul>
       {nextCursor && (
-        <button type="button" className="comments__more" disabled={loading} onClick={() => load(nextCursor)}>
+        <button type="button" className="comments__more" disabled={loading} onClick={() => loadMore(nextCursor)}>
           댓글 더 보기
         </button>
       )}

@@ -2,7 +2,7 @@
 // shortcut: 손으로 맞춘 타입이다. schema.d.ts가 OpenAPI로 생성되면(npm run gen:api) components['schemas']로 바꾼다.
 
 import type { Client } from 'openapi-fetch'
-import { api, throwIfFailed } from './client'
+import { api, throwIfFailed, tokenStorage } from './client'
 import type { CursorPage } from './recipe'
 
 /** 백엔드 CommentResponse. 삭제·숨김된 댓글은 content·작성자가 가려져 내려온다. */
@@ -24,6 +24,9 @@ type RecipePath = { path: { recipeId: number } }
 type NoContent = { 204: { content?: never } }
 
 type CommunityPaths = {
+  '/api/recipes/{recipeId}/me': {
+    get: { parameters: RecipePath; responses: { 200: { content: { 'application/json': MyRecipeStatus } } } }
+  }
   '/api/recipes/{recipeId}/likes': {
     post: { parameters: RecipePath; responses: NoContent }
     delete: { parameters: RecipePath; responses: NoContent }
@@ -54,6 +57,20 @@ type CommunityPaths = {
 
 const client = api as unknown as Client<CommunityPaths>
 
+/** 백엔드 MyRecipeStatusResponse. */
+export interface MyRecipeStatus {
+  liked: boolean
+  bookmarked: boolean
+}
+
+/** 상세 화면 좋아요·저장 버튼의 초기 상태. 로그인하지 않았으면 요청하지 않고 둘 다 꺼진 상태로 본다. */
+export async function fetchMyStatus(recipeId: number): Promise<MyRecipeStatus> {
+  if (!tokenStorage.get()) return { liked: false, bookmarked: false }
+  const { data, error, response } = await client.GET('/api/recipes/{recipeId}/me', { params: { path: { recipeId } } })
+  throwIfFailed(response, error, '좋아요·저장 상태를 불러오지 못했어요')
+  return data!
+}
+
 /** 좋아요(on=true) 또는 취소. 이미 그 상태면 ApiError(409 L001 / 404 L002)를 던진다. */
 export async function setLike(recipeId: number, on: boolean) {
   const params = { params: { path: { recipeId } } }
@@ -83,11 +100,12 @@ export async function fetchComments(recipeId: number, cursor?: string): Promise<
 
 /** parentId가 있으면 대댓글. */
 export async function createComment(recipeId: number, content: string, parentId?: number) {
-  const { error, response } = await client.POST('/api/recipes/{recipeId}/comments', {
+  const { data, error, response } = await client.POST('/api/recipes/{recipeId}/comments', {
     params: { path: { recipeId } },
     body: { content, parentId },
   })
   throwIfFailed(response, error, '댓글을 등록하지 못했어요')
+  return data!.commentId
 }
 
 export async function report(targetType: ReportTargetType, targetId: number) {

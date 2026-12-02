@@ -18,6 +18,8 @@ public interface RecipeBookmarkRepository extends JpaRepository<RecipeBookmark, 
             ON CONFLICT (user_id, recipe_id) DO NOTHING""", nativeQuery = true)
     int insertIfAbsent(Long userId, Long recipeId);
 
+    boolean existsByUserIdAndRecipeId(Long userId, Long recipeId);
+
     @Modifying
     @Query("DELETE FROM RecipeBookmark b WHERE b.user.id = :userId AND b.recipe.id = :recipeId")
     int deleteByUserIdAndRecipeId(Long userId, Long recipeId);

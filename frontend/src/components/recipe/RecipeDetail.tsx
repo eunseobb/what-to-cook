@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, errorMessage } from '../../api/client'
-import { setBookmark, setLike } from '../../api/community'
+import { fetchMyStatus, setBookmark, setLike } from '../../api/community'
 import { CommentSection } from '../community/CommentSection'
 import { ReportButton } from '../community/ReportButton'
 import { fetchRecipeDetail, type Difficulty, type RecipeDetail as RecipeDetailData } from '../../api/recipe'
@@ -35,10 +35,26 @@ export function RecipeDetail({ recipeId }: { recipeId: number }) {
     }
   }, [recipeId])
 
-  // shortcut: 상세 응답에 내 좋아요·저장 여부가 없어 꺼진 상태로 시작한다, 백엔드가 liked·bookmarked를 주면 초기값으로 쓴다
   const [liked, setLiked] = useState(false)
   const [bookmarked, setBookmarked] = useState(false)
-  const [busy, setBusy] = useState(false)
+  // 내 상태를 받기 전에는 눌러도 반대 요청이 나갈 수 있어 버튼을 막아 둔다
+  const [busy, setBusy] = useState(true)
+
+  useEffect(() => {
+    let ignore = false
+    fetchMyStatus(recipeId)
+      .then((status) => {
+        if (ignore) return
+        setLiked(status.liked)
+        setBookmarked(status.bookmarked)
+      })
+      // 상태를 못 받으면 꺼진 상태로 두고 버튼은 쓸 수 있게 한다(좋아요는 L001·L002로 서버 상태에 맞춘다)
+      .catch(() => {})
+      .finally(() => !ignore && setBusy(false))
+    return () => {
+      ignore = true
+    }
+  }, [recipeId])
 
   async function toggleLike() {
     const next = !liked
