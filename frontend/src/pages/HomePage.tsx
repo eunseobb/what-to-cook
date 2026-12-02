@@ -6,7 +6,8 @@ import { RecipeGrid } from '../components/recipe/RecipeGrid'
 import { IngredientSearchBar } from '../components/search/IngredientSearchBar'
 import { TagFilter } from '../components/search/TagFilter'
 import { searchHref } from '../components/search/searchHref'
-import { parseIds, SECTION_KEYS, SECTIONS, sectionErrorMessage, sectionHref, type SectionKey } from './recipeSections'
+import { parseIds, SECTION_KEYS, SECTIONS, sectionHref, type SectionKey } from './recipeSections'
+import { SectionError } from './SectionError'
 // 히어로·섹션 제목은 검색 결과 화면과 같은 시안이라 그 스타일을 같이 쓴다
 import './SearchPage.css'
 import './HomePage.css'
@@ -54,7 +55,7 @@ function HomeSection({ sectionKey, tagIds }: { sectionKey: SectionKey; tagIds: n
         </Link>
       </header>
       {current?.error ? (
-        <p className="home-section__notice">{sectionErrorMessage(current.error)}</p>
+        <SectionError error={current.error} />
       ) : current?.items.length === 0 ? (
         <p className="home-section__notice">아직 레시피가 없어요.</p>
       ) : (

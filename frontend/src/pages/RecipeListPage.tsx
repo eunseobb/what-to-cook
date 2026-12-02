@@ -4,6 +4,7 @@ import type { RecipeSummary } from '../api/recipe'
 import type { CursorPage } from '../api/search'
 import { RecipeGrid } from '../components/recipe/RecipeGrid'
 import { isSectionKey, parseIds, SECTIONS, sectionErrorMessage } from './recipeSections'
+import { SectionError } from './SectionError'
 // 검색 결과 화면과 같은 목록 시안(제목 + 다열 그리드 + 더 보기)이라 그 스타일을 같이 쓴다
 import './SearchPage.css'
 import './HomePage.css'
@@ -67,7 +68,7 @@ export function RecipeListPage() {
           </div>
         </header>
         {current?.error ? (
-          <p className="home-section__notice">{sectionErrorMessage(current.error)}</p>
+          <SectionError error={current.error} />
         ) : current?.items.length === 0 ? (
           <p className="home-section__notice">아직 레시피가 없어요.</p>
         ) : (

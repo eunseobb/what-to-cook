@@ -53,9 +53,8 @@ export const parseIds = (values: string[]) => [
   ...new Set(values.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0)),
 ]
 
-/** "전체 보기" 주소. 인기는 같은 조건(최근 7일 인기순)의 둘러보기 화면으로 보낸다. */
+/** "전체 보기" 주소. 선택한 태그를 넘겨 홈과 같은 조건으로 이어서 본다. */
 export function sectionHref(key: SectionKey, tagIds: number[]) {
-  if (key === 'popular') return '/browse'
   const query = new URLSearchParams({ section: key })
   tagIds.forEach((id) => query.append('tag', String(id)))
   return `/recipes?${query}`
