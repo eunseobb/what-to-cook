@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Access 토큰은 짧게 쓰는 JWT, Refresh 토큰은 Redis에 저장하는 불투명(랜덤) 값이다.
- * Refresh 토큰은 한 번 쓰면 폐기하고 새로 발급한다(rotation).
+ * Refresh 토큰은 한 번 쓰면 폐기하고 새로 발급한다(rotation). 로그인 한 번이 세션 하나이고, 로그아웃은 세션 단위로 한다.
  */
 @Service
 @RequiredArgsConstructor
@@ -60,13 +60,15 @@ public class AuthService {
     }
 
     public TokenResponse refresh(String refreshToken) {
-        Long userId = refreshTokenRepository.consume(refreshToken)
+        String newRefreshToken = generateRefreshToken();
+        Long userId = refreshTokenRepository.rotate(refreshToken, newRefreshToken, jwtProperties.refreshTokenValidity())
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN));
-        return issueTokens(userId);
+        return new TokenResponse(jwtTokenProvider.createAccessToken(userId), newRefreshToken);
     }
 
+    // 이미 회전된 토큰으로 로그아웃해도 세션째 지운다. 재발급 응답을 받지 못한 클라이언트도 서버에 토큰을 남기지 않는다.
     public void logout(String refreshToken) {
-        refreshTokenRepository.delete(refreshToken);
+        refreshTokenRepository.deleteSession(refreshToken);
     }
 
     private TokenResponse issueTokens(Long userId) {
