@@ -109,7 +109,7 @@
 - 좋아요는 사용자당 1회만 가능하게 유니크 제약을 둔다. 카운트는 Redis에서 집계한 뒤 주기적으로 DB에 반영한다.
 - 댓글은 대댓글 1단계까지 허용하고, 삭제는 소프트 삭제로 한다.
 - 신고 기능을 두고, 누적 신고 수가 기준을 넘으면 숨김 처리한다.
-- 마이페이지에서 내 레시피, 저장한 레시피, 좋아요한 레시피를 볼 수 있다.
+- 마이페이지에서 내 레시피와 저장한 레시피를 볼 수 있다. 좋아요한 레시피 목록은 두지 않고, 좋아요는 취향 가중치(F3)에만 쓴다.
 
 ## 4. 도메인 모델 (초안)
 - `User`, `UserPreferenceTag(user, tag, weight, updatedAt)`, `UserExcludedIngredient(user, ingredient, type: ALLERGY|DISLIKE)`
@@ -221,6 +221,10 @@
 - 온보딩 화면(데스크톱 1440px, 모바일 390px): https://www.figma.com/design/o5B37h3CYHw7A8V7gComCD?node-id=16-2
 - 재료 검색 결과 화면(데스크톱 1440px, 모바일 390px): https://www.figma.com/design/o5B37h3CYHw7A8V7gComCD?node-id=18-503
 - 둘러보기 화면(데스크톱 1440px, 모바일 390px): https://www.figma.com/design/o5B37h3CYHw7A8V7gComCD?node-id=19-503
+- 레시피 상세 화면(데스크톱 1440px, 모바일 390px): https://www.figma.com/design/o5B37h3CYHw7A8V7gComCD?node-id=27-2
+- 레시피 작성·수정 화면(데스크톱 1440px, 모바일 390px): https://www.figma.com/design/o5B37h3CYHw7A8V7gComCD?node-id=29-2
+- AI 추천 요청·결과 화면(데스크톱 1440px, 모바일 390px): https://www.figma.com/design/o5B37h3CYHw7A8V7gComCD?node-id=30-2
+- 마이페이지 화면(데스크톱 1440px, 모바일 390px): https://www.figma.com/design/o5B37h3CYHw7A8V7gComCD?node-id=31-2
 - UI를 구현할 때 Figma MCP로 시안을 읽어 레이아웃, 간격, 크기, 배치를 맞춘다.
 - 시안의 색상값은 위 디자인 토큰(CSS 변수)으로 바꿔 쓴다. 값을 하드코딩하지 않는다.
 - 시안의 폰트(Noto Sans KR)는 임시 폰트다. 구현은 Pretendard로 한다.
