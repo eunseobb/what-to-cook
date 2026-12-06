@@ -24,22 +24,14 @@ function timeAgo(iso: string) {
 }
 
 /** 댓글 입력창. 등록에 성공하면 비운다. */
-function CommentForm({
-  placeholder,
-  onSubmit,
-  disabled = false,
-}: {
-  placeholder: string
-  onSubmit: (content: string) => Promise<boolean>
-  disabled?: boolean
-}) {
+function CommentForm({ placeholder, onSubmit }: { placeholder: string; onSubmit: (content: string) => Promise<boolean> }) {
   const [content, setContent] = useState('')
   const [sending, setSending] = useState(false)
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     const trimmed = content.trim()
-    if (!trimmed || disabled) return
+    if (!trimmed) return
     setSending(true)
     if (await onSubmit(trimmed)) setContent('')
     setSending(false)
@@ -55,7 +47,7 @@ function CommentForm({
         aria-label={placeholder}
         maxLength={500}
       />
-      <button type="submit" className="comment-form__submit" disabled={disabled || sending || !content.trim()}>
+      <button type="submit" className="comment-form__submit" disabled={sending || !content.trim()}>
         등록
       </button>
     </form>
@@ -111,14 +103,16 @@ export function CommentSection({ recipeId }: { recipeId: number }) {
   const [comments, setComments] = useState<CommentItem[]>([])
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
-  const [firstLoaded, setFirstLoaded] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [replyTo, setReplyTo] = useState<number | null>(null)
 
   const applyPage = useCallback((page: CursorPage<CommentItem>, append: boolean) => {
-    // 등록하며 먼저 붙여 둔 내 댓글이 '더 보기'로 다시 오면 거른다
+    // 등록하며 먼저 붙여 둔 내 댓글은 늦게 온 첫 페이지가 덮어쓰지 않게 뒤에 남기고, '더 보기'로 다시 오면 거른다
     setComments((prev) => {
-      if (!append) return page.items
+      if (!append) {
+        const loaded = new Set(page.items.map((c) => c.id))
+        return [...page.items, ...prev.filter((c) => !loaded.has(c.id))]
+      }
       const seen = new Set(prev.map((c) => c.id))
       return [...prev, ...page.items.filter((c) => !seen.has(c.id))]
     })
@@ -142,11 +136,7 @@ export function CommentSection({ recipeId }: { recipeId: number }) {
     fetchComments(recipeId)
       .then((page) => !ignore && applyPage(page, false))
       .catch((e: unknown) => !ignore && setError(errorMessage(e)))
-      .finally(() => {
-        if (ignore) return
-        setLoading(false)
-        setFirstLoaded(true)
-      })
+      .finally(() => !ignore && setLoading(false))
     return () => {
       ignore = true
     }
@@ -188,8 +178,7 @@ export function CommentSection({ recipeId }: { recipeId: number }) {
       <h2 id="comments-title" className="comments__title">
         댓글 {count}
       </h2>
-      {/* 첫 페이지 응답이 등록 뒤에 오면 붙여 둔 내 댓글을 덮어쓰므로, 첫 조회가 끝날 때까지 등록을 막는다 */}
-      <CommentForm placeholder="댓글을 남겨 주세요" onSubmit={(content) => submit(content)} disabled={!firstLoaded} />
+      <CommentForm placeholder="댓글을 남겨 주세요" onSubmit={(content) => submit(content)} />
       {error && (
         <p className="comments__error" role="alert">
           {error}
