@@ -69,6 +69,19 @@ class RefreshTokenRepositoryTest {
     }
 
     @Test
+    @DisplayName("만료 직전에 회전한 토큰은 원래 만료 시각이 지나도 로그아웃에 쓸 수 있다")
+    void logoutWithRotatedTokenAfterItsOriginalExpiry() throws InterruptedException {
+        repository.save("e1", 1L, Duration.ofMillis(500));
+        repository.rotate("e1", "e2", TTL);   // 재발급 응답 유실로 클라이언트는 e1만 가진 상황
+
+        Thread.sleep(800);   // e1의 원래 만료 시각이 지남
+        repository.deleteSession("e1");
+
+        assertThat(repository.rotate("e2", "e3", TTL)).isEmpty();
+        assertThat(repository.rotate("e1", "e3", TTL)).isEmpty();
+    }
+
+    @Test
     @DisplayName("세션은 로그인마다 따로라서 한 기기의 로그아웃이 다른 기기에 영향을 주지 않는다")
     void sessionsAreIndependent() {
         repository.save("phone", 1L, TTL);

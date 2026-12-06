@@ -26,6 +26,7 @@ public class RefreshTokenRepository {
     private static final String SESSION_PREFIX = "auth:session:";
 
     // 현재 토큰인지 확인하고 새 토큰으로 바꾸는 것을 원자적으로 한다. 같은 토큰으로 동시에 재발급해도 하나만 성공한다.
+    // 이전 토큰 키도 세션과 같은 TTL로 늘려, 만료 직전에 회전한 토큰으로도 로그아웃(세션 폐기)할 수 있게 한다.
     private static final RedisScript<String> ROTATE = RedisScript.of("""
             local owner = redis.call('GET', KEYS[1])
             if not owner then return false end
@@ -35,6 +36,7 @@ public class RefreshTokenRepository {
             if redis.call('GET', session) ~= ARGV[1] then return false end
             redis.call('SET', session, ARGV[2], 'PX', ARGV[3])
             redis.call('SET', KEYS[2], owner, 'PX', ARGV[3])
+            redis.call('PEXPIRE', KEYS[1], ARGV[3])
             return owner
             """, String.class);
 
