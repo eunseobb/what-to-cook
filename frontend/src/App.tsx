@@ -1,6 +1,7 @@
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { LoginPage } from './components/auth/LoginPage.tsx'
 import { SignupPage } from './components/auth/SignupPage.tsx'
+import { RecipeEditorRoute } from './components/recipe-editor/RecipeEditorPage.tsx'
 import { OnboardingPage } from './components/onboarding/OnboardingPage.tsx'
 import { RecipeBrowse } from './components/recipe/RecipeBrowse.tsx'
 import AppLayout from './layout/AppLayout.tsx'
@@ -27,10 +28,12 @@ export default function App() {
         <Route element={<AppLayout hideTabBar />}>
           <Route path="login" element={<LoginPage />} />
           <Route path="signup" element={<SignupPage />} />
-        </Route>
-        {/* 온보딩은 앱 헤더·탭바 없이 자체 상단 바(로고·단계·진행 막대)만 쓴다 */}
-        <Route element={<RequireAuth />}>
-          <Route path="onboarding" element={<OnboardingPage />} />
+          <Route element={<RequireAuth />}>
+            <Route path="onboarding" element={<OnboardingPage />} />
+            <Route path="recipes/new" element={<RecipeEditorRoute />} />
+            <Route path="recipes/:recipeId/edit" element={<RecipeEditorRoute />} />
+          </Route>
+
         </Route>
       </Routes>
     </BrowserRouter>
