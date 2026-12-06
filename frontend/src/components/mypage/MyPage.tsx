@@ -27,8 +27,8 @@ export function MyPage() {
     fetchMyPreferenceTags().then(setTags, () => setTags([]))
   }, [])
 
-  async function handleLogout() {
-    await logout()
+  function handleLogout() {
+    logout()
     navigate('/', { replace: true })
   }
 
