@@ -4,6 +4,8 @@ import type { paths } from './schema'
 // 쿠키에 의존하지 않는 토큰 방식. 앱(Capacitor) 웹뷰에서도 같은 방식으로 동작한다.
 const ACCESS_KEY = 'accessToken'
 const REFRESH_KEY = 'refreshToken'
+// 로그인마다 새로 만들고 재발급(회전) 때는 유지한다. 같은 세션의 회전인지, 다른 계정의 새 로그인인지 구분한다.
+const SESSION_KEY = 'authSessionId'
 
 export interface Tokens {
   accessToken: string
@@ -13,13 +15,22 @@ export interface Tokens {
 export const tokenStorage = {
   get: () => localStorage.getItem(ACCESS_KEY),
   getRefresh: () => localStorage.getItem(REFRESH_KEY),
-  set: ({ accessToken, refreshToken }: Tokens) => {
+  getSession: () => localStorage.getItem(SESSION_KEY),
+  /** 로그인: 새 세션을 시작한다. */
+  set: (tokens: Tokens) => {
+    // randomUUID는 보안 컨텍스트(https·localhost)에서만 있다. LAN IP로 띄운 개발 서버에서도 로그인되게 대체값을 둔다.
+    localStorage.setItem(SESSION_KEY, crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`)
+    tokenStorage.rotate(tokens)
+  },
+  /** 재발급: 같은 세션의 토큰만 바꾼다. */
+  rotate: ({ accessToken, refreshToken }: Tokens) => {
     localStorage.setItem(ACCESS_KEY, accessToken)
     localStorage.setItem(REFRESH_KEY, refreshToken)
   },
   clear: () => {
     localStorage.removeItem(ACCESS_KEY)
     localStorage.removeItem(REFRESH_KEY)
+    localStorage.removeItem(SESSION_KEY)
   },
 }
 
@@ -67,7 +78,7 @@ function refreshTokens(): Promise<boolean> {
       revoke(tokens.refreshToken)
       return current() !== null
     }
-    tokenStorage.set(tokens)
+    tokenStorage.rotate(tokens)
     return true
   })().finally(() => {
     refreshing = null
@@ -89,10 +100,14 @@ export function loginPath(redirect = window.location.pathname + window.location.
 export async function authFetch(request: Request): Promise<Response> {
   const retry = request.clone()
   const sentToken = tokenStorage.get()
+  const sentSession = tokenStorage.getSession()
   const res = await fetch(withToken(request))
   if (res.status !== 401 || !tokenStorage.getRefresh()) return res
   // 다른 요청이 이미 재발급했으면 Refresh 토큰을 다시 회전시키지 않고 새 토큰으로 재시도한다.
-  if (tokenStorage.get() !== sentToken || (await refreshTokens())) return fetch(withToken(retry))
+  if (tokenStorage.get() !== sentToken || (await refreshTokens())) {
+    // 그 사이 다른 계정으로 로그인했으면 이전 계정의 요청을 새 계정 토큰으로 보내지 않고, 새 로그인도 건드리지 않는다.
+    return tokenStorage.getSession() === sentSession ? fetch(withToken(retry)) : res
+  }
   // 그 사이 (어느 탭에서든) 로그아웃했으면 로그인 화면으로 보내지 않는다
   if (!tokenStorage.getRefresh()) return res
   tokenStorage.clear()
