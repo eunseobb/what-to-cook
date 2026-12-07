@@ -17,6 +17,7 @@ gh api repos/$REPO/pulls/{n}/comments --paginate \
 - 반영 대상 = 내(`gh api user -q .login`) 원 코멘트 중, `<!-- wtc-review-reply -->` 마커가 붙은 **수용/부분 수용** 답글이 있고 아직 "반영했습니다" 답글이 없는 것.
 - 사용자가 "모두 승인"이면 전부, 일부만 말했으면 그것만. 범위가 애매하면 묻는다.
 - 답글에 적은 "수정 방향"이 구현 기준이다. 그보다 넓히지 않는다.
+- 구현 세부를 고를 때는 `wtc-pr-review-reply` 4장의 판단 우선순위(정확성 → 명세·시안 → 사용자 경험 → 코드 크기)를 따른다. 코드가 더 짧다는 이유로 사용자를 막는 방식을 고르지 않는다. 수정 방향대로 하면 사용자가 막히는 경우가 보이면 구현하지 말고 먼저 묻는다.
 
 ## 2. PR 브랜치에서 수정
 - `git checkout <headRefName>`이 "already checked out at <경로>"로 실패하면 그 worktree(대개 `.claude/worktrees/agent-*`)로 가서 작업한다. 새로 브랜치를 만들거나 다른 곳에서 체크아웃을 빼앗지 않는다.

@@ -133,22 +133,24 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("재발급하면 기존 Refresh 토큰을 소비하고 새 토큰 쌍을 발급한다")
+    @DisplayName("재발급하면 같은 세션의 Refresh 토큰을 새 토큰으로 바꾸고 새 토큰 쌍을 발급한다")
     void refresh() {
-        given(refreshTokenRepository.consume("old-refresh")).willReturn(Optional.of(1L));
+        given(refreshTokenRepository.rotate(eq("old-refresh"), anyString(), eq(REFRESH_TTL)))
+                .willReturn(Optional.of(1L));
         given(jwtTokenProvider.createAccessToken(1L)).willReturn("new-access");
 
         TokenResponse tokens = authService.refresh("old-refresh");
 
         assertThat(tokens.accessToken()).isEqualTo("new-access");
         assertThat(tokens.refreshToken()).isNotEqualTo("old-refresh");
-        verify(refreshTokenRepository).save(eq(tokens.refreshToken()), eq(1L), eq(REFRESH_TTL));
+        verify(refreshTokenRepository).rotate("old-refresh", tokens.refreshToken(), REFRESH_TTL);
+        verify(refreshTokenRepository, never()).save(anyString(), any(), any());
     }
 
     @Test
     @DisplayName("저장되지 않았거나 이미 쓴 Refresh 토큰이면 INVALID_REFRESH_TOKEN 예외가 난다")
     void refreshInvalidToken() {
-        given(refreshTokenRepository.consume("used")).willReturn(Optional.empty());
+        given(refreshTokenRepository.rotate(eq("used"), anyString(), eq(REFRESH_TTL))).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> authService.refresh("used"))
                 .isInstanceOf(BusinessException.class)
@@ -157,11 +159,11 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("로그아웃하면 Refresh 토큰을 삭제한다")
+    @DisplayName("로그아웃하면 Refresh 토큰이 속한 세션을 삭제한다")
     void logout() {
         authService.logout("refresh");
 
-        verify(refreshTokenRepository).delete("refresh");
+        verify(refreshTokenRepository).deleteSession("refresh");
     }
 
     private static User withId(User user, Long id) {

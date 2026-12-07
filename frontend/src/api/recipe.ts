@@ -39,6 +39,25 @@ export interface CursorPage<T> {
   hasNext: boolean
 }
 
+export interface RecipeListQuery {
+  tag?: number[]
+  sort?: 'LATEST' | 'POPULAR'
+  days?: number
+  source?: RecipeSource
+  cursor?: string
+  size?: number
+}
+
+// shortcut: schema.d.ts가 비어 있어 GET /api/recipes 경로 타입을 손으로 둔다. gen:api 후 이 타입과 캐스트를 지운다.
+type RecipeListPaths = {
+  '/api/recipes': {
+    get: {
+      parameters: { query?: RecipeListQuery }
+      responses: { 200: { content: { 'application/json': CursorPage<RecipeSummary> } } }
+    }
+  }
+}
+
 /** 백엔드 RecipeDetailResponse */
 export interface RecipeDetail {
   id: number
@@ -67,6 +86,15 @@ type RecipeDetailPaths = {
       responses: { 200: { content: { 'application/json': RecipeDetail } } }
     }
   }
+}
+
+/** 레시피 목록(커서 페이지). 실패하면 예외를 던진다. */
+export async function fetchRecipes(query: RecipeListQuery): Promise<CursorPage<RecipeSummary>> {
+  const { data, error } = await (api as unknown as Client<RecipeListPaths>).GET('/api/recipes', {
+    params: { query },
+  })
+  if (error !== undefined || !data) throw new Error('레시피 목록을 불러오지 못했어요')
+  return data
 }
 
 /** 레시피 상세. 없거나 삭제된 레시피면 ApiError(404)를 던진다. */
