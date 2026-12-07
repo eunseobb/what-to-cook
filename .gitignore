@@ -58,3 +58,6 @@ docker/data/
 # ===== 부하 테스트 원본 결과 (리포트는 docs/performance/에 커밋) =====
 k6-results/
 *.jtl
+
+# ===== 생성 이미지 원본 (시드 썸네일은 S3에 올리고 원본은 여기 백업) =====
+generated_images/

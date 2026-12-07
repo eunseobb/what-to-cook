@@ -2,6 +2,7 @@ package com.whattocook.global.seed;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.whattocook.global.config.StorageProperties;
 import com.whattocook.ingredient.domain.Ingredient;
 import com.whattocook.ingredient.domain.IngredientCategory;
 import com.whattocook.ingredient.repository.IngredientRepository;
@@ -58,6 +59,7 @@ public class SeedDataLoader implements ApplicationRunner {
     private final RecipeRepository recipeRepository;
     private final TagRepository tagRepository;
     private final IngredientPriceRepository ingredientPriceRepository;
+    private final StorageProperties storageProperties;
 
     @Override
     @Transactional
@@ -75,13 +77,14 @@ public class SeedDataLoader implements ApplicationRunner {
             Map<String, Tag> tagByName = tagRepository.findAll().stream()
                     .collect(Collectors.toMap(Tag::getName, Function.identity()));
             List<Recipe> recipes = seedRecipes.stream()
-                    .map(r -> r.toRecipe(ingredientByName, tagByName)).toList();
+                    .map(r -> r.toRecipe(ingredientByName, tagByName, imageUrl(r))).toList();
             recipeRepository.saveAll(recipes);
             log.info("seed: recipes {}", recipes.size());
         } else {
+            String seedImagePrefix = storageProperties.publicBaseUrl() + "/seed/";
             for (SeedRecipe recipe : seedRecipes) {
-                if (recipe.mainImageUrl() != null) {
-                    recipeRepository.syncSeedThumbnail(recipe.title(), recipe.mainImageUrl());
+                if (recipe.imageKey() != null) {
+                    recipeRepository.syncSeedThumbnail(recipe.title(), imageUrl(recipe), seedImagePrefix);
                 }
             }
         }
@@ -92,6 +95,11 @@ public class SeedDataLoader implements ApplicationRunner {
             ingredientPriceRepository.saveAll(prices);
             log.info("seed: ingredient prices {}", prices.size());
         }
+    }
+
+    /** 시드 썸네일은 S3의 imageKey에 있다(scripts/generate-recipe-thumbnails.py --upload). */
+    private String imageUrl(SeedRecipe recipe) {
+        return recipe.imageKey() == null ? null : storageProperties.publicBaseUrl() + "/" + recipe.imageKey();
     }
 
     /** name,category,base_unit,pantry_staple,aliases(|),unit_conversions(단위:환산량|) */
@@ -150,9 +158,9 @@ public class SeedDataLoader implements ApplicationRunner {
     }
 
     record SeedRecipe(String title, Difficulty difficulty, int cookTimeMinutes, int servings, List<String> tags,
-                      String mainImageUrl, List<SeedIngredient> ingredients, List<String> steps) {
+                      String imageKey, List<SeedIngredient> ingredients, List<String> steps) {
 
-        Recipe toRecipe(Map<String, Ingredient> ingredientByName, Map<String, Tag> tagByName) {
+        Recipe toRecipe(Map<String, Ingredient> ingredientByName, Map<String, Tag> tagByName, String mainImageUrl) {
             return Recipe.builder()
                     .source(RecipeSource.AI_GENERATED)
                     .mainImageUrl(mainImageUrl)

@@ -3,6 +3,7 @@ package com.whattocook.global.seed;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.whattocook.global.config.JpaConfig;
+import com.whattocook.global.config.StorageProperties;
 import com.whattocook.ingredient.domain.Ingredient;
 import com.whattocook.ingredient.repository.IngredientRepository;
 import com.whattocook.price.domain.IngredientPrice;
@@ -73,7 +74,7 @@ class SeedDataLoaderTest {
 
         assertThat(recipes).filteredOn(recipe -> recipe.getTitle().equals("돼지고기 김치찌개"))
                 .extracting(Recipe::getMainImageUrl)
-                .containsExactly("/recipe-thumbnails/001.jpg");
+                .containsExactly("http://storage.test/bucket/seed/recipes/001.jpg");
 
         List<IngredientPrice> prices = ingredientPriceRepository.findAll();
         assertThat(prices).hasSizeGreaterThanOrEqualTo(150);
@@ -104,13 +105,14 @@ class SeedDataLoaderTest {
         assertThat(recipeRepository.findAll())
                 .filteredOn(recipe -> recipe.getTitle().equals("돼지고기 김치찌개"))
                 .extracting(Recipe::getMainImageUrl)
-                .containsExactly("/recipe-thumbnails/001.jpg");
+                .containsExactly("http://storage.test/bucket/seed/recipes/001.jpg");
         assertThat(ingredientRepository.count()).isEqualTo(ingredients);
         assertThat(recipeRepository.count()).isEqualTo(recipes);
         assertThat(ingredientPriceRepository.count()).isEqualTo(prices);
     }
 
     private SeedDataLoader loader() {
-        return new SeedDataLoader(ingredientRepository, recipeRepository, tagRepository, ingredientPriceRepository);
+        return new SeedDataLoader(ingredientRepository, recipeRepository, tagRepository, ingredientPriceRepository,
+                new StorageProperties(null, null, null, null, null, "http://storage.test/bucket", null, null));
     }
 }
