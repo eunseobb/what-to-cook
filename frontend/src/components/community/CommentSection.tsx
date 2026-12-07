@@ -157,10 +157,12 @@ export function CommentSection({ recipeId }: { recipeId: number }) {
         createdAt: new Date().toISOString(),
         replies: [],
       }
+      // 등록 응답보다 먼저 온 목록에 이미 있으면 실제 닉네임이 담긴 조회 항목을 그대로 둔다
+      const add = (list: CommentItem[]) => (list.some((c) => c.id === id) ? list : [...list, mine])
       setComments((prev) =>
         parentId === undefined
-          ? [...prev, mine]
-          : prev.map((c) => (c.id === parentId ? { ...c, replies: [...c.replies, mine] } : c)),
+          ? add(prev)
+          : prev.map((c) => (c.id === parentId ? { ...c, replies: add(c.replies) } : c)),
       )
       setReplyTo(null)
       return true
