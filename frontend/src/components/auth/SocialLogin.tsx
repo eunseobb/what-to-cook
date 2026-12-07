@@ -51,10 +51,11 @@ const BUTTONS: { provider: SocialProvider; label: string; Logo: ComponentType }[
   { provider: 'google', label: 'Google로 시작하기', Logo: GoogleLogo },
 ]
 
-/** 카카오·Google 로그인 버튼. 처음 쓰는 계정이면 백엔드가 가입까지 처리한다. */
-export function SocialButtons({ redirect = null }: { redirect?: string | null }) {
+/** 카카오·Google 로그인 버튼. 처음 쓰는 계정이면 백엔드가 가입까지 처리한다. divider면 버튼 위에 "또는"을 둔다. */
+export function SocialButtons({ redirect = null, divider = false }: { redirect?: string | null; divider?: boolean }) {
   return (
     <div className="auth-social">
+      {divider && <AuthDivider />}
       {BUTTONS.map(({ provider, label, Logo }) => {
         const enabled = socialLoginEnabled(provider)
         return (

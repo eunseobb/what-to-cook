@@ -1,15 +1,20 @@
 import { useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { login, safeRedirect } from '../../api/auth'
 import { AuthField, AuthForm } from './AuthForm'
+import { SocialButtons } from './SocialLogin'
 
 export function LoginPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
+  // 소셜 로그인 콜백이 실패하면 오류 문구를 state로 넘겨 이 화면에 보여준다
+  const location = useLocation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(
+    (location.state as { error?: string } | null)?.error ?? null,
+  )
 
   async function handleSubmit() {
     setSubmitting(true)
@@ -34,6 +39,7 @@ export function LoginPage() {
       onSubmit={handleSubmit}
       switchText="계정이 없으신가요?"
       switchLink={{ to: '/signup', label: '회원가입' }}
+      bottom={<SocialButtons redirect={params.get('redirect')} divider />}
     >
       <AuthField
         id="login-email"
