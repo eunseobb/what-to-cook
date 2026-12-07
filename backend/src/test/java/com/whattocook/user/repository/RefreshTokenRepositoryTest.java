@@ -72,7 +72,8 @@ class RefreshTokenRepositoryTest {
     @DisplayName("만료 직전에 회전한 토큰은 원래 만료 시각이 지나도 로그아웃에 쓸 수 있다")
     void logoutWithRotatedTokenAfterItsOriginalExpiry() throws InterruptedException {
         repository.save("e1", 1L, Duration.ofMillis(500));
-        repository.rotate("e1", "e2", TTL);   // 재발급 응답 유실로 클라이언트는 e1만 가진 상황
+        // 재발급 응답 유실로 클라이언트는 e1만 가진 상황. 회전이 실패하면 아래 단언이 헛통과하므로 먼저 확인한다
+        assertThat(repository.rotate("e1", "e2", TTL)).contains(1L);
 
         Thread.sleep(800);   // e1의 원래 만료 시각이 지남
         repository.deleteSession("e1");
