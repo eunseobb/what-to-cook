@@ -4,6 +4,7 @@ import { SignupPage } from './components/auth/SignupPage.tsx'
 import { MyPage } from './components/mypage/MyPage.tsx'
 import { RecipeEditorRoute } from './components/recipe-editor/RecipeEditorPage.tsx'
 import { OnboardingPage } from './components/onboarding/OnboardingPage.tsx'
+import { RecipeDetailRoute } from './components/recipe/RecipeDetail.tsx'
 import { RecipeBrowse } from './components/recipe/RecipeBrowse.tsx'
 import AppLayout from './layout/AppLayout.tsx'
 import { AiRecommendationPage } from './pages/AiRecommendationPage.tsx'
@@ -23,6 +24,7 @@ export default function App() {
           <Route path="search" element={<SearchPage />} />
           <Route path="recommendations/ai" element={<AiRecommendationPage />} />
           <Route path="recipes" element={<RecipeListPage />} />
+          <Route path="recipes/:recipeId" element={<RecipeDetailRoute />} />
           <Route element={<RequireAuth />}>
             <Route path="mypage" element={<MyPage />} />
           </Route>
