@@ -1,6 +1,7 @@
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { LoginPage } from './components/auth/LoginPage.tsx'
 import { SignupPage } from './components/auth/SignupPage.tsx'
+import { MyPage } from './components/mypage/MyPage.tsx'
 import { RecipeEditorRoute } from './components/recipe-editor/RecipeEditorPage.tsx'
 import { OnboardingPage } from './components/onboarding/OnboardingPage.tsx'
 import { RecipeBrowse } from './components/recipe/RecipeBrowse.tsx'
@@ -23,7 +24,7 @@ export default function App() {
           <Route path="recommendations/ai" element={<AiRecommendationPage />} />
           <Route path="recipes" element={<RecipeListPage />} />
           <Route element={<RequireAuth />}>
-            <Route path="mypage" element={<h1>마이페이지</h1>} />
+            <Route path="mypage" element={<MyPage />} />
           </Route>
         </Route>
         {/* 모바일에서 하단 탭바 없는 전체 화면 */}

@@ -1,4 +1,4 @@
-import { API_BASE_URL, tokenStorage, type Tokens } from './client'
+import { API_BASE_URL, endSession, tokenStorage, type Tokens } from './client'
 
 // 백엔드 AuthController(/api/auth)와 같은 모양.
 // shortcut: 손으로 맞춘 타입과 fetch 호출이다. schema.d.ts가 OpenAPI로 생성되면(npm run gen:api) api 클라이언트로 바꾼다.
@@ -29,6 +29,11 @@ export async function login(email: string, password: string) {
 export async function signup(request: SignupRequest) {
   await post('/api/auth/signup', request)
   await login(request.email, request.password)
+}
+
+// 네트워크가 느려도 로그아웃이 막히지 않게, 이 기기의 토큰을 바로 지우고 서버 폐기는 뒤에서 보낸다
+export function logout() {
+  endSession()
 }
 
 // 로그인 후 돌아갈 경로. 외부 주소로 보내는 오픈 리다이렉트를 막기 위해 같은 사이트 경로만 허용한다.
