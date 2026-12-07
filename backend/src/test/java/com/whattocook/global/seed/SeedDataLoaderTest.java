@@ -85,15 +85,26 @@ class SeedDataLoaderTest {
     }
 
     @Test
-    @DisplayName("다시 실행해도 이미 데이터가 있는 테이블에는 적재하지 않는다")
+    @DisplayName("다시 실행하면 중복 적재 없이 누락된 시드 썸네일을 채운다")
     void secondRunDoesNotDuplicate() throws Exception {
         loader().run(null);
         long ingredients = ingredientRepository.count();
         long recipes = recipeRepository.count();
         long prices = ingredientPriceRepository.count();
 
-        loader().run(null);
+        em.flush();
+        em.createQuery("update Recipe r set r.mainImageUrl = null where r.title = :title")
+                .setParameter("title", "돼지고기 김치찌개")
+                .executeUpdate();
+        em.clear();
 
+        loader().run(null);
+        em.clear();
+
+        assertThat(recipeRepository.findAll())
+                .filteredOn(recipe -> recipe.getTitle().equals("돼지고기 김치찌개"))
+                .extracting(Recipe::getMainImageUrl)
+                .containsExactly("/recipe-thumbnails/001.jpg");
         assertThat(ingredientRepository.count()).isEqualTo(ingredients);
         assertThat(recipeRepository.count()).isEqualTo(recipes);
         assertThat(ingredientPriceRepository.count()).isEqualTo(prices);

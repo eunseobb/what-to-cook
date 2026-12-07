@@ -41,7 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 콜드 스타트용 시드 데이터(재료 마스터, AI 생성 레시피, 재료 가격)를 local 프로파일에서만 적재한다.
- * 테이블별로 비어 있을 때만 넣으므로 재기동해도 중복되지 않고, 이미 쌓인 데이터는 건드리지 않는다.
+ * 테이블별로 비어 있을 때 적재하고, 기존 시드 레시피에는 새 썸네일을 연결한다.
  * 자동완성 색인은 ApplicationReadyEvent에서 다시 만들어지므로 여기서 적재한 재료도 반영된다.
  */
 @Slf4j
@@ -70,13 +70,20 @@ public class SeedDataLoader implements ApplicationRunner {
         Map<String, Ingredient> ingredientByName = ingredientRepository.findAll().stream()
                 .collect(Collectors.toMap(Ingredient::getName, Function.identity()));
 
+        List<SeedRecipe> seedRecipes = readRecipes();
         if (recipeRepository.count() == 0) {
             Map<String, Tag> tagByName = tagRepository.findAll().stream()
                     .collect(Collectors.toMap(Tag::getName, Function.identity()));
-            List<Recipe> recipes = readRecipes().stream()
+            List<Recipe> recipes = seedRecipes.stream()
                     .map(r -> r.toRecipe(ingredientByName, tagByName)).toList();
             recipeRepository.saveAll(recipes);
             log.info("seed: recipes {}", recipes.size());
+        } else {
+            for (SeedRecipe recipe : seedRecipes) {
+                if (recipe.mainImageUrl() != null) {
+                    recipeRepository.syncSeedThumbnail(recipe.title(), recipe.mainImageUrl());
+                }
+            }
         }
 
         if (ingredientPriceRepository.count() == 0) {
