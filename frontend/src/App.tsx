@@ -1,5 +1,6 @@
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { LoginPage } from './components/auth/LoginPage.tsx'
+import { OAuthCallbackPage } from './components/auth/OAuthCallbackPage.tsx'
 import { SignupPage } from './components/auth/SignupPage.tsx'
 import { MyPage } from './components/mypage/MyPage.tsx'
 import { RecipeEditorRoute } from './components/recipe-editor/RecipeEditorPage.tsx'
@@ -33,6 +34,7 @@ export default function App() {
         <Route element={<AppLayout hideTabBar />}>
           <Route path="login" element={<LoginPage />} />
           <Route path="signup" element={<SignupPage />} />
+          <Route path="oauth/callback/:provider" element={<OAuthCallbackPage />} />
           <Route element={<RequireAuth />}>
             <Route path="onboarding" element={<OnboardingPage />} />
             <Route path="recipes/new" element={<RecipeEditorRoute />} />
