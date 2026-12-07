@@ -24,8 +24,7 @@ public class User extends BaseTimeEntity {
     @Column(nullable = false, unique = true)
     private String email;
 
-    /** BCrypt 해시. 평문을 저장하지 않는다. */
-    @Column(nullable = false)
+    /** BCrypt 해시. 평문을 저장하지 않는다. 소셜 계정으로만 가입한 사용자는 null이다. */
     private String password;
 
     @Column(nullable = false, length = 30)
@@ -35,5 +34,10 @@ public class User extends BaseTimeEntity {
         this.email = email;
         this.password = encodedPassword;
         this.nickname = nickname;
+    }
+
+    /** 소셜 계정으로 가입한 사용자. 비밀번호가 없어 이메일 로그인은 할 수 없다. */
+    public static User social(String email, String nickname) {
+        return new User(email, null, nickname);
     }
 }

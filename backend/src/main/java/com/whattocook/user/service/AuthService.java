@@ -54,7 +54,8 @@ public class AuthService {
 
     public TokenResponse login(LoginRequest request) {
         User user = userRepository.findByEmail(normalizeEmail(request.email()))
-                .filter(u -> passwordEncoder.matches(request.password(), u.getPassword()))
+                // 소셜 전용 사용자는 비밀번호가 없어 이메일 로그인을 할 수 없다.
+                .filter(u -> u.getPassword() != null && passwordEncoder.matches(request.password(), u.getPassword()))
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CREDENTIALS));
         return issueTokens(user.getId());
     }
