@@ -1,4 +1,5 @@
-import { NavLink, Outlet } from 'react-router'
+import { Link, NavLink, Outlet } from 'react-router'
+import { PlusIcon } from './PlusIcon.tsx'
 import './AppLayout.css'
 
 // shortcut: 아이콘은 시안의 텍스트 글리프를 그대로 쓴다, 아이콘 세트를 정하면 교체
@@ -27,6 +28,9 @@ export default function AppLayout({ hideTabBar = false }: { hideTabBar?: boolean
           <NavLink to="/search" className="app-header__link">
             검색
           </NavLink>
+          <Link to="/recipes/new" className="app-header__write" aria-label="레시피 올리기">
+            <PlusIcon size={20} />
+          </Link>
           <NavLink to="/mypage" className="app-header__link app-header__link--end">
             마이페이지
           </NavLink>
