@@ -225,6 +225,7 @@
 - 레시피 작성·수정 화면(데스크톱 1440px, 모바일 390px): https://www.figma.com/design/o5B37h3CYHw7A8V7gComCD?node-id=29-2
 - AI 추천 요청·결과 화면(데스크톱 1440px, 모바일 390px): https://www.figma.com/design/o5B37h3CYHw7A8V7gComCD?node-id=30-2
 - 마이페이지 화면(데스크톱 1440px, 모바일 390px): https://www.figma.com/design/o5B37h3CYHw7A8V7gComCD?node-id=31-2
+- 소셜 로그인·회원가입 이메일 펼침·로그인 처리 중 화면(데스크톱 1440px, 모바일 390px, 회원가입 접힘 101-58·펼침 104-191, 처리 중 101-195): https://www.figma.com/design/o5B37h3CYHw7A8V7gComCD?node-id=101-15
 - 레시피 작성 버튼(데스크톱 헤더 + 버튼, 모바일 홈 하단 탭바 위 원형 + 버튼): https://www.figma.com/design/o5B37h3CYHw7A8V7gComCD?node-id=89-2
 - UI를 구현할 때 Figma MCP로 시안을 읽어 레이아웃, 간격, 크기, 배치를 맞춘다.
 - 시안의 색상값은 위 디자인 토큰(CSS 변수)으로 바꿔 쓴다. 값을 하드코딩하지 않는다.
