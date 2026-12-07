@@ -1,7 +1,9 @@
 import { useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { signup } from '../../api/auth'
 import { AuthField, AuthForm } from './AuthForm'
+import { AuthDivider, SocialButtons } from './SocialLogin'
 
 export function SignupPage() {
   const navigate = useNavigate()
@@ -11,6 +13,14 @@ export function SignupPage() {
   const [passwordConfirm, setPasswordConfirm] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // 이메일 가입 입력칸은 접힌 채로 시작한다. 한 번 펼치면 제출 오류가 나도 접지 않는다.
+  const [emailOpen, setEmailOpen] = useState(false)
+
+  function toggleEmail() {
+    // 펼친 직후 첫 입력칸으로 포커스를 옮기려고 렌더를 먼저 끝낸다
+    flushSync(() => setEmailOpen((open) => !open))
+    if (!emailOpen) document.getElementById('signup-email')?.focus()
+  }
 
   // 비밀번호 확인은 화면에서만 검사한다. API는 이 값을 받지 않는다.
   const mismatch = passwordConfirm !== '' && passwordConfirm !== password
@@ -38,6 +48,46 @@ export function SignupPage() {
       onSubmit={handleSubmit}
       switchText="이미 계정이 있으신가요?"
       switchLink={{ to: '/login', label: '로그인' }}
+      bodyId="signup-email-form"
+      collapsed={!emailOpen}
+      top={
+        <>
+          <SocialButtons />
+          <AuthDivider />
+          <button
+            type="button"
+            className="auth-toggle"
+            aria-expanded={emailOpen}
+            aria-controls="signup-email-form"
+            onClick={toggleEmail}
+          >
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path
+                d="M4.16667 4.16667H15.8333C16.7538 4.16667 17.5 4.91286 17.5 5.83333V14.1667C17.5 15.0871 16.7538 15.8333 15.8333 15.8333H4.16667C3.24619 15.8333 2.5 15.0871 2.5 14.1667V5.83333C2.5 4.91286 3.24619 4.16667 4.16667 4.16667Z"
+                stroke="currentColor"
+                strokeWidth="1.66667"
+              />
+              <path
+                d="M2.5 5.83333L10 10.8333L17.5 5.83333"
+                stroke="currentColor"
+                strokeWidth="1.66667"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            이메일로 회원가입
+            <svg className="auth-toggle__chevron" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path
+                d="M5 12.5L10 7.5L15 12.5"
+                stroke="currentColor"
+                strokeWidth="1.66667"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        </>
+      }
     >
       {/* 길이 제한은 백엔드 SignupRequest 검증과 같다 */}
       <AuthField
