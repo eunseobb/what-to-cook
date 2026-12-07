@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import type { RecipeSummary, TagResponse } from '../api/recipe'
 import { getTags } from '../api/search'
+import { PlusIcon } from '../layout/PlusIcon'
 import { RecipeGrid } from '../components/recipe/RecipeGrid'
 import { IngredientSearchBar } from '../components/search/IngredientSearchBar'
 import { TagFilter } from '../components/search/TagFilter'
@@ -104,6 +105,11 @@ export function HomePage() {
           AI로 추천받기
         </Link>
       </section>
+
+      {/* 모바일 전용: 하단 탭바 위 레시피 올리기 버튼. 데스크톱은 헤더 버튼을 쓴다. */}
+      <Link className="home-write-fab" to="/recipes/new" aria-label="레시피 올리기">
+        <PlusIcon size={24} />
+      </Link>
     </div>
   )
 }

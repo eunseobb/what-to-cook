@@ -28,7 +28,6 @@
 }
 
 .app-header__link--end {
-  margin-left: auto;
   font-weight: 500;
   color: var(--color-text-body);
 }
@@ -36,6 +35,22 @@
 .app-header__link.active {
   font-weight: 700;
   color: var(--color-text-primary);
+}
+
+/* 레시피 올리기: 텍스트 없는 + 아이콘 버튼, 마이페이지 왼쪽 */
+.app-header__write {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  padding: 10px;
+  border-radius: var(--radius-control);
+  background: var(--color-primary);
+  color: var(--color-canvas);
+}
+
+.app-header__write:hover {
+  background: var(--color-primary-strong);
 }
 
 /* 데스크톱에서는 하단 탭바를 숨긴다 */

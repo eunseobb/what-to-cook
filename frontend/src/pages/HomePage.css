@@ -74,7 +74,28 @@
   background: var(--color-primary-strong);
 }
 
+.home-write-fab {
+  display: none;
+}
+
 @media (max-aspect-ratio: 3/4) {
+  .home-write-fab {
+    position: fixed;
+    right: var(--space-4);
+    /* 탭바(본문 하단 여백과 같은 높이) 위로 16px 띄운다 */
+    bottom: calc(var(--space-16) + var(--space-4) + env(safe-area-inset-bottom));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    border-radius: var(--radius-pill);
+    background: var(--color-primary);
+    color: var(--color-canvas);
+    /* shortcut: 그림자 토큰이 없어 시안 값을 그대로 쓴다, 그림자 토큰을 만들면 교체 */
+    box-shadow: 0 4px 12px rgb(10 26 26 / 18%);
+  }
+
   .home-section__all {
     font-size: 13px;
   }
