@@ -72,7 +72,7 @@ public class AuthService {
         refreshTokenRepository.deleteSession(refreshToken);
     }
 
-    private TokenResponse issueTokens(Long userId) {
+    public TokenResponse issueTokens(Long userId) {
         String refreshToken = generateRefreshToken();
         refreshTokenRepository.save(refreshToken, userId, jwtProperties.refreshTokenValidity());
         return new TokenResponse(jwtTokenProvider.createAccessToken(userId), refreshToken);
@@ -84,7 +84,7 @@ public class AuthService {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
-    private static String normalizeEmail(String email) {
+    static String normalizeEmail(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
     }
 }
