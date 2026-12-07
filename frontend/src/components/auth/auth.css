@@ -20,6 +20,16 @@
   max-width: 400px;
 }
 
+.auth__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.auth__body[hidden] {
+  display: none;
+}
+
 .auth__heading {
   display: flex;
   flex-direction: column;

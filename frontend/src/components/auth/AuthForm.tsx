@@ -11,6 +11,13 @@ interface AuthFormProps {
   onSubmit: () => void
   switchText: string
   switchLink: { to: string; label: string }
+  /** 제목 아래, 입력칸 위에 놓는 내용(회원가입의 소셜 버튼과 이메일 펼침 버튼) */
+  top?: ReactNode
+  /** 제출 버튼 아래에 놓는 내용(로그인의 소셜 버튼) */
+  bottom?: ReactNode
+  /** 입력칸·오류·제출 버튼 묶음. 펼침 버튼의 aria-controls 대상이다. */
+  bodyId?: string
+  collapsed?: boolean
   children: ReactNode
 }
 
@@ -24,6 +31,10 @@ export function AuthForm({
   onSubmit,
   switchText,
   switchLink,
+  top,
+  bottom,
+  bodyId,
+  collapsed = false,
   children,
 }: AuthFormProps) {
   function handleSubmit(e: FormEvent) {
@@ -44,15 +55,19 @@ export function AuthForm({
           <h1 className="auth__title">{title}</h1>
           <p className="auth__desc">{description}</p>
         </div>
-        <div className="auth__fields">{children}</div>
-        {error && (
-          <p className="auth__error" role="alert">
-            {error}
-          </p>
-        )}
-        <button type="submit" className="auth__submit" disabled={submitting}>
-          {submitLabel}
-        </button>
+        {top}
+        <div id={bodyId} className="auth__body" hidden={collapsed}>
+          <div className="auth__fields">{children}</div>
+          {error && (
+            <p className="auth__error" role="alert">
+              {error}
+            </p>
+          )}
+          <button type="submit" className="auth__submit" disabled={submitting}>
+            {submitLabel}
+          </button>
+        </div>
+        {bottom}
         <p className="auth__switch">
           {switchText}
           <Link to={switchLink.to} className="auth__switch-link">
