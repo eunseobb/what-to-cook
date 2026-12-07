@@ -131,7 +131,69 @@
   color: var(--color-danger);
 }
 
+/* "또는" 구분선 */
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--color-hairline);
+}
+
+.auth-divider__label {
+  font-size: 13px;
+  color: var(--color-text-muted-soft);
+}
+
+/* 소셜 로그인 버튼: 색은 브랜드 가이드 토큰(--color-kakao*, --color-google-*)을 쓴다 */
+.auth-social {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.auth-social__button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 52px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.auth-social__button--kakao {
+  background: var(--color-kakao);
+  color: var(--color-kakao-label);
+}
+
+.auth-social__button--kakao svg {
+  color: var(--color-kakao-symbol);
+}
+
+.auth-social__button--google {
+  border-color: var(--color-google-border);
+  background: var(--color-surface-input);
+  color: var(--color-google-label);
+}
+
+.auth-social__button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .auth__close:focus-visible,
+.auth-social__button:focus-visible,
 .auth__submit:focus-visible,
 .auth__switch-link:focus-visible,
 .auth-field__input:focus-visible {
