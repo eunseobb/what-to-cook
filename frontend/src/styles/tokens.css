@@ -26,6 +26,12 @@
   /* 오류·경고: danger 글씨는 canvas·danger-soft 위에서 대비 4.5:1 이상 */
   --color-danger: #a64b42;
   --color-danger-soft: #f9e9e4;
+  /* 소셜 로그인 버튼: 카카오·Google 브랜드 가이드가 정한 색이라 디자인 토큰 예외로 둔다 */
+  --color-kakao: #fee500;
+  --color-kakao-symbol: #000000;
+  --color-kakao-label: rgb(0 0 0 / 85%);
+  --color-google-border: #747775;
+  --color-google-label: #1f1f1f;
 
   --font-family-base: "Pretendard Variable", Pretendard, -apple-system, sans-serif;
 
