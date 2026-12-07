@@ -40,7 +40,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 콜드 스타트용 시드 데이터(재료 마스터, 커뮤니티 레시피, 재료 가격)를 local 프로파일에서만 적재한다.
+ * 콜드 스타트용 시드 데이터(재료 마스터, AI 생성 레시피, 재료 가격)를 local 프로파일에서만 적재한다.
  * 테이블별로 비어 있을 때만 넣으므로 재기동해도 중복되지 않고, 이미 쌓인 데이터는 건드리지 않는다.
  * 자동완성 색인은 ApplicationReadyEvent에서 다시 만들어지므로 여기서 적재한 재료도 반영된다.
  */
@@ -143,11 +143,12 @@ public class SeedDataLoader implements ApplicationRunner {
     }
 
     record SeedRecipe(String title, Difficulty difficulty, int cookTimeMinutes, int servings, List<String> tags,
-                      List<SeedIngredient> ingredients, List<String> steps) {
+                      String mainImageUrl, List<SeedIngredient> ingredients, List<String> steps) {
 
         Recipe toRecipe(Map<String, Ingredient> ingredientByName, Map<String, Tag> tagByName) {
             return Recipe.builder()
-                    .source(RecipeSource.COMMUNITY)
+                    .source(RecipeSource.AI_GENERATED)
+                    .mainImageUrl(mainImageUrl)
                     .title(title)
                     .difficulty(difficulty)
                     .cookTimeMinutes(cookTimeMinutes)

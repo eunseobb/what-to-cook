@@ -56,7 +56,7 @@ class SeedDataLoaderTest {
         List<Recipe> recipes = recipeRepository.findAll();
         assertThat(recipes).hasSizeGreaterThanOrEqualTo(300);
         assertThat(recipes).allSatisfy(recipe -> {
-            assertThat(recipe.getSource()).isEqualTo(RecipeSource.COMMUNITY);
+            assertThat(recipe.getSource()).isEqualTo(RecipeSource.AI_GENERATED);
             assertThat(recipe.getIngredients()).isNotEmpty();
             assertThat(recipe.getSteps()).isNotEmpty();
             assertThat(recipe.getTags()).isNotEmpty();
@@ -70,6 +70,10 @@ class SeedDataLoaderTest {
                 }
             }
         });
+
+        assertThat(recipes).filteredOn(recipe -> recipe.getTitle().equals("돼지고기 김치찌개"))
+                .extracting(Recipe::getMainImageUrl)
+                .containsExactly("/recipe-thumbnails/001.jpg");
 
         List<IngredientPrice> prices = ingredientPriceRepository.findAll();
         assertThat(prices).hasSizeGreaterThanOrEqualTo(150);
