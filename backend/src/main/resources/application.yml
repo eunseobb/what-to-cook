@@ -115,6 +115,20 @@ app:
     rate-limit:            # 사용자별 LLM 호출 한도 (Redis). 캐시 히트는 세지 않는다. 넘치면 429(AI006)
       max-requests: 10
       window: PT1H
+  oauth:
+    # 소셜 로그인(F6-2). 키와 콜백 주소는 환경변수로만 넣는다. 비어 있는 제공자는 A007 에러로 거절한다.
+    kakao:
+      client-id: ${KAKAO_CLIENT_ID:}          # REST API 키
+      client-secret: ${KAKAO_CLIENT_SECRET:}  # 콘솔에서 Client Secret을 켰을 때만 넣는다.
+      redirect-uri: ${KAKAO_REDIRECT_URI:}
+      token-uri: https://kauth.kakao.com/oauth/token
+      user-info-uri: https://kapi.kakao.com/v2/user/me
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
+      redirect-uri: ${GOOGLE_REDIRECT_URI:}
+      token-uri: https://oauth2.googleapis.com/token
+      user-info-uri: https://openidconnect.googleapis.com/v1/userinfo
 
 ---
 # ============================================================
