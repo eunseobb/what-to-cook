@@ -8,9 +8,21 @@
 .
 ├── backend/              # Spring Boot REST API (Java 17, Gradle)
 ├── frontend/             # React (Vite + TypeScript), 반응형 + PWA
-├── docker-compose.yml    # 로컬 개발용 PostgreSQL, Redis
+├── docker-compose.yml    # 로컬 개발용 PostgreSQL, Redis, S3 (+ app 프로파일: 백엔드·프론트)
 └── .env.example          # 로컬 환경변수 예시
 ```
+
+## 컨테이너로 한번에 실행
+
+**필요한 것**: Docker
+
+```bash
+docker compose --profile app up -d --build
+```
+
+- 프론트 http://localhost:5173, 백엔드 http://localhost:8080 (`local` 프로파일). 8080·5173을 쓰는 `bootRun`·`npm run dev`는 먼저 끈다.
+- 시드 썸네일은 `python3 scripts/generate-recipe-thumbnails.py --upload`로 따로 올린다.
+- `--profile app` 없이 `docker compose up -d`를 하면 아래처럼 인프라만 뜬다.
 
 ## 백엔드 로컬 실행
 

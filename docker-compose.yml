@@ -1,5 +1,6 @@
 # 로컬 개발용 인프라 (PostgreSQL, Redis, S3 호환 스토리지)
 # 사용법: cp .env.example .env && docker compose up -d
+# 백엔드·프론트까지 컨테이너로 한번에 띄우기: docker compose --profile app up -d --build
 services:
   postgres:
     image: postgres:16-alpine
@@ -56,6 +57,44 @@ services:
       - "9000:9000"
     volumes:
       - s3-data:/data
+
+  # 백엔드·프론트는 app 프로파일로만 띄운다. 기본 `docker compose up`은 인프라만 띄워 bootRun·npm run dev와 포트가 겹치지 않게 한다.
+  backend:
+    profiles: [app]
+    build: ./backend
+    container_name: whattocook-backend
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-whattocook}
+      DB_USERNAME: ${DB_USERNAME:-whattocook}
+      DB_PASSWORD: ${DB_PASSWORD:-whattocook}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      # Presigned URL과 이미지 주소는 브라우저가 쓰므로 호스트에서 보이는 주소(localhost:9000)를 그대로 둔다.
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-whattocook}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:-whattocook-local}
+      JWT_SECRET: ${JWT_SECRET:-local-only-jwt-secret-change-me-0123456789}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-local-placeholder-key}
+      TZ: Asia/Seoul
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      s3:
+        condition: service_started
+
+  frontend:
+    profiles: [app]
+    build: ./frontend
+    container_name: whattocook-frontend
+    ports:
+      - "5173:80"   # 백엔드 CORS 허용 주소(http://localhost:5173)에 맞춘다.
+    depends_on:
+      - backend
 
 volumes:
   postgres-data:
