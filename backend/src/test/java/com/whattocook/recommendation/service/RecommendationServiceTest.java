@@ -24,9 +24,10 @@ import com.whattocook.recommendation.dto.RecommendationRequest;
 import com.whattocook.recommendation.dto.RecommendedRecipeResponse;
 import com.whattocook.recommendation.repository.RecommendationRepository;
 import com.whattocook.recommendation.repository.RecommendationRepository.MatchCandidate;
+import com.whattocook.recommendation.repository.TasteWeightRepository;
+import com.whattocook.recommendation.repository.TasteWeightRepository.TagWeight;
 import com.whattocook.user.domain.User;
-import com.whattocook.user.domain.UserPreferenceTag;
-import com.whattocook.user.repository.UserPreferenceTagRepository;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -46,7 +47,7 @@ class RecommendationServiceTest {
     @Mock
     private RecipeRepository recipeRepository;
     @Mock
-    private UserPreferenceTagRepository preferenceTagRepository;
+    private TasteWeightRepository tasteWeightRepository;
 
     private RecommendationService recommendationService;
 
@@ -58,7 +59,8 @@ class RecommendationServiceTest {
     @BeforeEach
     void setUp() {
         recommendationService = new RecommendationService(normalizationService, recommendationRepository,
-                recipeRepository, preferenceTagRepository, new RecommendationProperties(0.6, 0.25, 0.15, 200));
+                recipeRepository, tasteWeightRepository,
+                new RecommendationProperties(0.6, 0.25, 0.15, 200, Duration.ofDays(30)));
     }
 
     @Test
@@ -127,8 +129,8 @@ class RecommendationServiceTest {
                 new Candidate(1L, 2, 2), new Candidate(2L, 1, 2), new Candidate(3L, 1, 2)));
         given(recipeRepository.findAllById(List.of(1L, 2L, 3L))).willReturn(List.of(
                 recipe(1L, 0, List.of()), recipe(2L, 9, List.of(korean)), recipe(3L, 0, List.of())));
-        given(preferenceTagRepository.findAllByUserIdOrderByTagIdAsc(1L))
-                .willReturn(List.of(new UserPreferenceTag(user, korean, 1.0)));
+        given(tasteWeightRepository.findTasteWeights(1L, Duration.ofDays(30).toSeconds()))
+                .willReturn(List.of(new Weight(100L, 1.0)));
     }
 
     private Recipe recipe(Long id, int likeCount, List<Tag> tags) {
@@ -146,5 +148,8 @@ class RecommendationServiceTest {
     }
 
     private record Candidate(Long getRecipeId, long getMatchedCount, long getRequiredCount) implements MatchCandidate {
+    }
+
+    private record Weight(Long getTagId, double getWeight) implements TagWeight {
     }
 }

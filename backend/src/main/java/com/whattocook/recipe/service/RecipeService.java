@@ -22,6 +22,8 @@ import com.whattocook.recipe.repository.RecipeCursor;
 import com.whattocook.recipe.repository.RecipeListCondition;
 import com.whattocook.recipe.repository.RecipeRepository;
 import com.whattocook.recipe.repository.TagRepository;
+import com.whattocook.recommendation.event.TasteSignal;
+import com.whattocook.recommendation.event.TasteSignalEvent;
 import com.whattocook.user.repository.UserRepository;
 import java.time.LocalDateTime;
 import java.util.HashSet;
@@ -30,6 +32,7 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,6 +48,7 @@ public class RecipeService {
     private final TagRepository tagRepository;
     private final IngredientRepository ingredientRepository;
     private final UserRepository userRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
     public Long create(Long userId, RecipeCreateRequest request) {
@@ -60,7 +64,9 @@ public class RecipeService {
                 .steps(toSteps(request.steps()))
                 .tags(findTags(request.tagIds()))
                 .build();
-        return recipeRepository.save(recipe).getId();
+        Long recipeId = recipeRepository.save(recipe).getId();
+        eventPublisher.publishEvent(new TasteSignalEvent(userId, recipeId, TasteSignal.UPLOAD));
+        return recipeId;
     }
 
     /**
@@ -89,8 +95,14 @@ public class RecipeService {
         return recipeRepository.save(copy).getId();
     }
 
-    public RecipeDetailResponse get(Long recipeId) {
-        return RecipeDetailResponse.from(findPublished(recipeId));
+    /** @param userId 로그인 사용자면 상세 조회를 취향 신호로 남긴다. 비로그인은 null */
+    public RecipeDetailResponse get(Long recipeId, Long userId) {
+        RecipeDetailResponse response = RecipeDetailResponse.from(findPublished(recipeId));
+        if (userId != null) {
+            // shortcut: 같은 레시피를 다시 열 때마다 더한다, 새로고침 남용이 보이면 사용자·레시피별로 하루 1회만 센다.
+            eventPublisher.publishEvent(new TasteSignalEvent(userId, recipeId, TasteSignal.VIEW));
+        }
+        return response;
     }
 
     /**

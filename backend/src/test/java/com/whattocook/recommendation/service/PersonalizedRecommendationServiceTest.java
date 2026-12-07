@@ -12,6 +12,7 @@ import com.whattocook.recommendation.dto.PersonalizedRecipeResponse;
 import com.whattocook.recommendation.repository.PersonalizedRecommendationRepository;
 import com.whattocook.recommendation.repository.PersonalizedRecommendationRepository.TasteCandidate;
 import com.whattocook.user.domain.User;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -36,8 +37,8 @@ class PersonalizedRecommendationServiceTest {
     @BeforeEach
     void setUp() {
         service = new PersonalizedRecommendationService(personalizedRepository, recipeRepository,
-                new RecommendationProperties(0.6, 0.25, 0.15, 200));
-        given(personalizedRepository.findTasteCandidates(1L, 200)).willReturn(List.of(
+                new RecommendationProperties(0.6, 0.25, 0.15, 200, Duration.ofDays(30)));
+        given(personalizedRepository.findTasteCandidates(1L, Duration.ofDays(30).toSeconds(), 200)).willReturn(List.of(
                 new Candidate(1L, 1.5), new Candidate(3L, 0.75), new Candidate(2L, 0)));
         given(recipeRepository.findAllById(List.of(1L, 3L, 2L))).willReturn(List.of(
                 recipe(1L, 0), recipe(2L, 9), recipe(3L, 0)));

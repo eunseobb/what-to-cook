@@ -5,7 +5,10 @@ import com.whattocook.global.error.BusinessException;
 import com.whattocook.global.error.ErrorCode;
 import com.whattocook.recipe.domain.RecipeStatus;
 import com.whattocook.recipe.repository.RecipeRepository;
+import com.whattocook.recommendation.event.TasteSignal;
+import com.whattocook.recommendation.event.TasteSignalEvent;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,13 +23,17 @@ public class RecipeBookmarkService {
 
     private final RecipeBookmarkRepository recipeBookmarkRepository;
     private final RecipeRepository recipeRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     /** 게시 중인 레시피만 저장할 수 있다. 삭제된 레시피는 없는 레시피로 본다. */
     public void bookmark(Long userId, Long recipeId) {
         if (recipeRepository.findByIdAndStatus(recipeId, RecipeStatus.PUBLISHED).isEmpty()) {
             throw new BusinessException(ErrorCode.RECIPE_NOT_FOUND);
         }
-        recipeBookmarkRepository.insertIfAbsent(userId, recipeId);
+        // 이미 저장한 레시피를 다시 저장하면 취향 가중치를 또 올리지 않는다.
+        if (recipeBookmarkRepository.insertIfAbsent(userId, recipeId) > 0) {
+            eventPublisher.publishEvent(new TasteSignalEvent(userId, recipeId, TasteSignal.BOOKMARK));
+        }
     }
 
     /** 레시피가 삭제됐어도 해제는 할 수 있게 레시피 상태를 확인하지 않는다. */

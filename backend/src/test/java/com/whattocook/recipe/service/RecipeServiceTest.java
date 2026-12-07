@@ -34,6 +34,8 @@ import com.whattocook.recipe.repository.RecipeCursor;
 import com.whattocook.recipe.repository.RecipeListCondition;
 import com.whattocook.recipe.repository.RecipeRepository;
 import com.whattocook.recipe.repository.TagRepository;
+import com.whattocook.recommendation.event.TasteSignal;
+import com.whattocook.recommendation.event.TasteSignalEvent;
 import com.whattocook.user.domain.User;
 import com.whattocook.user.repository.UserRepository;
 import java.math.BigDecimal;
@@ -47,6 +49,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -60,6 +63,9 @@ class RecipeServiceTest {
     private IngredientRepository ingredientRepository;
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private RecipeService recipeService;
@@ -94,6 +100,7 @@ class RecipeServiceTest {
         assertThat(saved.getIngredients().get(1).getUnit()).isNull();
         assertThat(saved.getSteps()).extracting(RecipeStep::getContent).containsExactly("볶는다");
         assertThat(saved.getTags()).containsExactly(korean);
+        verify(eventPublisher).publishEvent(new TasteSignalEvent(1L, 5L, TasteSignal.UPLOAD));
     }
 
     @Test
@@ -173,9 +180,24 @@ class RecipeServiceTest {
     void getNotFound() {
         given(recipeRepository.findByIdAndStatus(5L, RecipeStatus.PUBLISHED)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> recipeService.get(5L))
+        assertThatThrownBy(() -> recipeService.get(5L, 1L))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode").isEqualTo(ErrorCode.RECIPE_NOT_FOUND);
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("상세 조회는 로그인 사용자만 취향 신호를 남긴다")
+    void getPublishesViewSignal() {
+        given(recipeRepository.findByIdAndStatus(5L, RecipeStatus.PUBLISHED)).willReturn(Optional.of(withId(
+                Recipe.builder().author(author).source(RecipeSource.COMMUNITY).title("파달걀볶음")
+                        .difficulty(Difficulty.EASY).cookTimeMinutes(10).servings(1).build(), 5L)));
+
+        recipeService.get(5L, null);
+        verify(eventPublisher, never()).publishEvent(any());
+
+        recipeService.get(5L, 1L);
+        verify(eventPublisher).publishEvent(new TasteSignalEvent(1L, 5L, TasteSignal.VIEW));
     }
 
     @Test

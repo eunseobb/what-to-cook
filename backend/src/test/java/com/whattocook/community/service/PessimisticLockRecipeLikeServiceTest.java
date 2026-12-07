@@ -16,6 +16,8 @@ import com.whattocook.recipe.domain.Recipe;
 import com.whattocook.recipe.domain.RecipeSource;
 import com.whattocook.recipe.domain.RecipeStatus;
 import com.whattocook.recipe.repository.RecipeRepository;
+import com.whattocook.recommendation.event.TasteSignal;
+import com.whattocook.recommendation.event.TasteSignalEvent;
 import com.whattocook.user.repository.UserRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -24,6 +26,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 @ExtendWith(MockitoExtension.class)
 class PessimisticLockRecipeLikeServiceTest {
@@ -34,6 +37,9 @@ class PessimisticLockRecipeLikeServiceTest {
     private RecipeLikeRepository recipeLikeRepository;
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private PessimisticLockRecipeLikeService service;
@@ -51,6 +57,7 @@ class PessimisticLockRecipeLikeServiceTest {
 
         verify(recipeLikeRepository).save(any(RecipeLike.class));
         assertThat(recipe.getLikeCount()).isEqualTo(1);
+        verify(eventPublisher).publishEvent(new TasteSignalEvent(1L, 5L, TasteSignal.LIKE));
     }
 
     @Test

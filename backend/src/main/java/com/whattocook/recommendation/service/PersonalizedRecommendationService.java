@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 재료 입력 없는 "내 취향 추천". 점수 = 취향 점수 × w2 + 인기도 × w3 (가중치는 재료 기반 추천 설정을 그대로 쓴다).
  * 취향·인기도는 후보 안에서 최댓값으로 나눠 0~1로 맞춘다. 알레르기 재료는 후보 조회에서 하드 필터로 뺀다.
- * 행동 기반 가중치(F3-2) 전에는 온보딩 선호 태그만 취향 점수에 반영된다.
+ * 취향 점수에는 온보딩 선호 태그와 행동 기반 가중치(F3-2)가 함께 들어간다.
  */
 @Service
 @RequiredArgsConstructor
@@ -34,7 +34,8 @@ public class PersonalizedRecommendationService {
      * @param cursor 이전 페이지의 nextCursor (순위 오프셋, 첫 페이지는 null)
      */
     public CursorPageResponse<PersonalizedRecipeResponse> recommend(Long userId, String cursor, int size) {
-        List<TasteCandidate> candidates = personalizedRepository.findTasteCandidates(userId, properties.candidateLimit());
+        List<TasteCandidate> candidates = personalizedRepository.findTasteCandidates(userId,
+                properties.behaviorHalfLife().toSeconds(), properties.candidateLimit());
         Map<Long, Recipe> recipeById = recipeRepository.findAllById(
                         candidates.stream().map(TasteCandidate::getRecipeId).toList()).stream()
                 .collect(Collectors.toMap(Recipe::getId, Function.identity()));

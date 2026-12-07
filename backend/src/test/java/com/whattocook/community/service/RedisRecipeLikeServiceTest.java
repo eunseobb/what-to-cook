@@ -14,6 +14,8 @@ import com.whattocook.community.repository.RecipeLikeRepository;
 import com.whattocook.global.error.ErrorCode;
 import com.whattocook.recipe.domain.RecipeStatus;
 import com.whattocook.recipe.repository.RecipeRepository;
+import com.whattocook.recommendation.event.TasteSignal;
+import com.whattocook.recommendation.event.TasteSignalEvent;
 import com.whattocook.user.repository.UserRepository;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -26,6 +28,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.HashOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -49,6 +52,9 @@ class RedisRecipeLikeServiceTest {
     @Mock
     private HashOperations<String, Object, Object> hashOperations;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     @InjectMocks
     private RedisRecipeLikeService service;
 
@@ -65,6 +71,7 @@ class RedisRecipeLikeServiceTest {
 
         verify(recipeLikeRepository).saveAndFlush(any());
         verify(hashOperations).increment(RedisRecipeLikeService.DELTA_KEY, "5", 1);
+        verify(eventPublisher).publishEvent(new TasteSignalEvent(1L, 5L, TasteSignal.LIKE));
     }
 
     @Test

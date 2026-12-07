@@ -11,8 +11,8 @@ import com.whattocook.recommendation.dto.RecommendationRequest;
 import com.whattocook.recommendation.dto.RecommendedRecipeResponse;
 import com.whattocook.recommendation.repository.RecommendationRepository;
 import com.whattocook.recommendation.repository.RecommendationRepository.MatchCandidate;
-import com.whattocook.user.domain.UserPreferenceTag;
-import com.whattocook.user.repository.UserPreferenceTagRepository;
+import com.whattocook.recommendation.repository.TasteWeightRepository;
+import com.whattocook.recommendation.repository.TasteWeightRepository.TagWeight;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +35,7 @@ public class RecommendationService {
     private final IngredientNormalizationService normalizationService;
     private final RecommendationRepository recommendationRepository;
     private final RecipeRepository recipeRepository;
-    private final UserPreferenceTagRepository preferenceTagRepository;
+    private final TasteWeightRepository tasteWeightRepository;
     private final RecommendationProperties properties;
 
     public CursorPageResponse<RecommendedRecipeResponse> recommend(Long userId, RecommendationRequest request) {
@@ -63,8 +63,9 @@ public class RecommendationService {
         Map<Long, Recipe> recipeById = recipeRepository.findAllById(
                         candidates.stream().map(MatchCandidate::getRecipeId).toList()).stream()
                 .collect(Collectors.toMap(Recipe::getId, Function.identity()));
-        Map<Long, Double> weightByTagId = preferenceTagRepository.findAllByUserIdOrderByTagIdAsc(userId).stream()
-                .collect(Collectors.toMap(p -> p.getTag().getId(), UserPreferenceTag::getWeight));
+        Map<Long, Double> weightByTagId = tasteWeightRepository.findTasteWeights(userId,
+                        properties.behaviorHalfLife().toSeconds()).stream()
+                .collect(Collectors.toMap(TagWeight::getTagId, TagWeight::getWeight));
 
         List<MatchCandidate> present = candidates.stream().filter(c -> recipeById.containsKey(c.getRecipeId())).toList();
         Map<Long, Double> tasteById = present.stream().collect(Collectors.toMap(MatchCandidate::getRecipeId,
