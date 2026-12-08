@@ -103,18 +103,28 @@ class RecommendationRepositoryTest {
     }
 
     @Test
-    @DisplayName("AI 레시피는 좋아요나 저장을 받은 것만 후보에 넣는다")
+    @DisplayName("AI 레시피는 시드이거나 좋아요·저장을 받은 것만 후보에 넣는다")
     void aiRecipesNeedLikeOrBookmark() {
         Recipe liked = recipe("좋아요 받은 AI", RecipeSource.AI_GENERATED, egg, onion);
         Recipe bookmarked = recipe("저장된 AI", RecipeSource.AI_GENERATED, egg);
         recipe("반응 없는 AI", RecipeSource.AI_GENERATED, egg);
+        Recipe seed = recipeRepository.save(Recipe.builder()
+                .source(RecipeSource.AI_GENERATED).title("시드 달걀찜")
+                .difficulty(Difficulty.EASY).cookTimeMinutes(10).servings(1)
+                .ingredients(List.of(new RecipeIngredient(egg, null, null)))
+                .build());
+        recipeRepository.save(Recipe.builder()
+                .source(RecipeSource.AI_GENERATED).ingredientSetHash("hash").title("반응 없는 LLM 생성")
+                .difficulty(Difficulty.EASY).cookTimeMinutes(10).servings(1)
+                .ingredients(List.of(new RecipeIngredient(egg, null, null)))
+                .build());
         recipeLikeRepository.save(new RecipeLike(user, liked));
         recipeBookmarkRepository.save(new RecipeBookmark(user, bookmarked));
         em.flush();
 
         assertThat(recommendationRepository.findMatchCandidates(user.getId(), List.of(egg.getId(), onion.getId()), List.of(), 0, 10))
                 .extracting(MatchCandidate::getRecipeId)
-                .containsExactlyInAnyOrder(liked.getId(), bookmarked.getId());
+                .containsExactlyInAnyOrder(liked.getId(), bookmarked.getId(), seed.getId());
     }
 
     @Test

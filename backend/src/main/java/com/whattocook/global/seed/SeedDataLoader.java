@@ -2,6 +2,7 @@ package com.whattocook.global.seed;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.whattocook.global.config.StorageProperties;
 import com.whattocook.ingredient.domain.Ingredient;
 import com.whattocook.ingredient.domain.IngredientCategory;
 import com.whattocook.ingredient.repository.IngredientRepository;
@@ -40,8 +41,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 콜드 스타트용 시드 데이터(재료 마스터, 커뮤니티 레시피, 재료 가격)를 local 프로파일에서만 적재한다.
- * 테이블별로 비어 있을 때만 넣으므로 재기동해도 중복되지 않고, 이미 쌓인 데이터는 건드리지 않는다.
+ * 콜드 스타트용 시드 데이터(재료 마스터, AI 생성 레시피, 재료 가격)를 local 프로파일에서만 적재한다.
+ * 테이블별로 비어 있을 때 적재하고, 기존 시드 레시피에는 새 썸네일을 연결한다.
  * 자동완성 색인은 ApplicationReadyEvent에서 다시 만들어지므로 여기서 적재한 재료도 반영된다.
  */
 @Slf4j
@@ -58,6 +59,7 @@ public class SeedDataLoader implements ApplicationRunner {
     private final RecipeRepository recipeRepository;
     private final TagRepository tagRepository;
     private final IngredientPriceRepository ingredientPriceRepository;
+    private final StorageProperties storageProperties;
 
     @Override
     @Transactional
@@ -70,13 +72,21 @@ public class SeedDataLoader implements ApplicationRunner {
         Map<String, Ingredient> ingredientByName = ingredientRepository.findAll().stream()
                 .collect(Collectors.toMap(Ingredient::getName, Function.identity()));
 
+        List<SeedRecipe> seedRecipes = readRecipes();
         if (recipeRepository.count() == 0) {
             Map<String, Tag> tagByName = tagRepository.findAll().stream()
                     .collect(Collectors.toMap(Tag::getName, Function.identity()));
-            List<Recipe> recipes = readRecipes().stream()
-                    .map(r -> r.toRecipe(ingredientByName, tagByName)).toList();
+            List<Recipe> recipes = seedRecipes.stream()
+                    .map(r -> r.toRecipe(ingredientByName, tagByName, imageUrl(r))).toList();
             recipeRepository.saveAll(recipes);
             log.info("seed: recipes {}", recipes.size());
+        } else {
+            String seedImagePrefix = storageProperties.publicBaseUrl() + "/seed/";
+            for (SeedRecipe recipe : seedRecipes) {
+                if (recipe.imageKey() != null) {
+                    recipeRepository.syncSeedThumbnail(recipe.title(), imageUrl(recipe), seedImagePrefix);
+                }
+            }
         }
 
         if (ingredientPriceRepository.count() == 0) {
@@ -85,6 +95,11 @@ public class SeedDataLoader implements ApplicationRunner {
             ingredientPriceRepository.saveAll(prices);
             log.info("seed: ingredient prices {}", prices.size());
         }
+    }
+
+    /** 시드 썸네일은 S3의 imageKey에 있다(scripts/generate-recipe-thumbnails.py --upload). */
+    private String imageUrl(SeedRecipe recipe) {
+        return recipe.imageKey() == null ? null : storageProperties.publicBaseUrl() + "/" + recipe.imageKey();
     }
 
     /** name,category,base_unit,pantry_staple,aliases(|),unit_conversions(단위:환산량|) */
@@ -143,11 +158,12 @@ public class SeedDataLoader implements ApplicationRunner {
     }
 
     record SeedRecipe(String title, Difficulty difficulty, int cookTimeMinutes, int servings, List<String> tags,
-                      List<SeedIngredient> ingredients, List<String> steps) {
+                      String imageKey, List<SeedIngredient> ingredients, List<String> steps) {
 
-        Recipe toRecipe(Map<String, Ingredient> ingredientByName, Map<String, Tag> tagByName) {
+        Recipe toRecipe(Map<String, Ingredient> ingredientByName, Map<String, Tag> tagByName, String mainImageUrl) {
             return Recipe.builder()
-                    .source(RecipeSource.COMMUNITY)
+                    .source(RecipeSource.AI_GENERATED)
+                    .mainImageUrl(mainImageUrl)
                     .title(title)
                     .difficulty(difficulty)
                     .cookTimeMinutes(cookTimeMinutes)

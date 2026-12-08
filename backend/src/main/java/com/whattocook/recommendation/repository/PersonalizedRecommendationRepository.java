@@ -23,6 +23,7 @@ public interface PersonalizedRecommendationRepository extends Repository<Recipe,
             left join user_preference_tag p on p.tag_id = rt.tag_id and p.user_id = :userId
             where r.status = 'PUBLISHED'
               and (r.source = 'COMMUNITY'
+                   or (r.author_id is null and r.ingredient_set_hash is null) -- 시드 레시피
                    or exists (select 1 from recipe_like l where l.recipe_id = r.id)
                    or exists (select 1 from recipe_bookmark b where b.recipe_id = r.id))
               and not exists (select 1

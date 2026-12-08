@@ -39,6 +39,15 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long>, RecipeRep
     @Query("select r from Recipe r where r.id = :id and r.status = :status")
     Optional<Recipe> findForUpdateByIdAndStatus(Long id, RecipeStatus status);
 
+    @Modifying
+    @Query("""
+            update Recipe r set r.mainImageUrl = :imageUrl
+            where r.author is null and r.title = :title
+              and (r.mainImageUrl is null or r.mainImageUrl like concat(:seedImagePrefix, '%'))
+              and (r.mainImageUrl is null or r.mainImageUrl <> :imageUrl)
+            """)
+    int syncSeedThumbnail(String title, String imageUrl, String seedImagePrefix);
+
     /** Redis에 모인 좋아요 증감분을 DB에 더한다. */
     @Modifying
     @Query("update Recipe r set r.likeCount = r.likeCount + :delta where r.id = :id")
