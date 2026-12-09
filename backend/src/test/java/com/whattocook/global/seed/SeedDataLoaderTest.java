@@ -149,6 +149,47 @@ class SeedDataLoaderTest {
                 .extracting(Recipe::getMainImageUrl).containsOnlyNulls();
     }
 
+    @Test
+    @DisplayName("저장된 시드 썸네일의 객체가 버킷에 없으면 재기동 때 URL을 지우고, 목록을 못 읽으면 그대로 둔다")
+    void clearsSeedThumbnailMissingFromBucket() throws Exception {
+        loader(KIMCHI_STEW_KEY).run(null);
+        em.flush();
+        em.clear();
+
+        S3Client down = mock(S3Client.class);
+        given(down.listObjectsV2(any(ListObjectsV2Request.class))).willThrow(SdkClientException.create("refused"));
+        loader(down).run(null);
+        em.clear();
+        assertThat(kimchiStewImageUrl()).isEqualTo("http://storage.test/bucket/seed/recipes/001.jpg");
+
+        loader().run(null);
+        em.clear();
+        assertThat(kimchiStewImageUrl()).isNull();
+    }
+
+    @Test
+    @DisplayName("사용자가 바꾼 이미지(시드 경로가 아닌 URL)는 객체가 없어도 지우지 않는다")
+    void keepsUserImageWhenSeedObjectIsMissing() throws Exception {
+        loader(KIMCHI_STEW_KEY).run(null);
+        em.flush();
+        em.createQuery("update Recipe r set r.mainImageUrl = 'http://storage.test/bucket/recipes/mine.jpg'"
+                        + " where r.title = :title")
+                .setParameter("title", "돼지고기 김치찌개")
+                .executeUpdate();
+        em.clear();
+
+        loader().run(null);
+        em.clear();
+        assertThat(kimchiStewImageUrl()).isEqualTo("http://storage.test/bucket/recipes/mine.jpg");
+    }
+
+    private String kimchiStewImageUrl() {
+        return recipeRepository.findAll().stream()
+                .filter(recipe -> recipe.getTitle().equals("돼지고기 김치찌개"))
+                .findFirst().orElseThrow()
+                .getMainImageUrl();
+    }
+
     private static final String KIMCHI_STEW_KEY = "seed/recipes/001.jpg";
 
     /** 버킷의 seed/ 아래에 uploadedKeys만 있다고 가정한다. */

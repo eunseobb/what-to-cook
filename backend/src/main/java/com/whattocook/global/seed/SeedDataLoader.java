@@ -30,6 +30,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -83,20 +84,23 @@ public class SeedDataLoader implements ApplicationRunner {
                 .collect(Collectors.toMap(Ingredient::getName, Function.identity()));
 
         List<SeedRecipe> seedRecipes = readRecipes();
-        Set<String> uploadedKeys = uploadedSeedImageKeys();
+        Optional<Set<String>> listedKeys = uploadedSeedImageKeys();
         if (recipeRepository.count() == 0) {
+            Set<String> uploadedKeys = listedKeys.orElse(Set.of());
             Map<String, Tag> tagByName = tagRepository.findAll().stream()
                     .collect(Collectors.toMap(Tag::getName, Function.identity()));
             List<Recipe> recipes = seedRecipes.stream()
                     .map(r -> r.toRecipe(ingredientByName, tagByName, imageUrl(r, uploadedKeys))).toList();
             recipeRepository.saveAll(recipes);
             log.info("seed: recipes {}", recipes.size());
-        } else {
+        } else if (listedKeys.isPresent()) {
+            // 목록을 읽었으면 객체가 없는 시드의 URL은 지운다(#55로 빈 버킷에서 저장된 404 URL 정리).
+            // 목록을 못 읽었으면 객체 유무를 모르므로 기존 URL을 그대로 둔다.
             String seedImagePrefix = storageProperties.publicBaseUrl() + "/" + SEED_IMAGE_PREFIX;
             for (SeedRecipe recipe : seedRecipes) {
-                String imageUrl = imageUrl(recipe, uploadedKeys);
-                if (imageUrl != null) {
-                    recipeRepository.syncSeedThumbnail(recipe.title(), imageUrl, seedImagePrefix);
+                if (recipe.imageKey() != null) {
+                    recipeRepository.syncSeedThumbnail(recipe.title(), imageUrl(recipe, listedKeys.get()),
+                            seedImagePrefix);
                 }
             }
         }
@@ -115,8 +119,8 @@ public class SeedDataLoader implements ApplicationRunner {
                 ? storageProperties.publicBaseUrl() + "/" + recipe.imageKey() : null;
     }
 
-    /** 레시피마다 HeadObject를 보내지 않고 접두어 목록을 한 번에 받는다. 스토리지가 꺼져 있으면 썸네일 없이 기동한다. */
-    private Set<String> uploadedSeedImageKeys() {
+    /** 레시피마다 HeadObject를 보내지 않고 접두어 목록을 한 번에 받는다. 스토리지에 연결하지 못하면 empty */
+    private Optional<Set<String>> uploadedSeedImageKeys() {
         Set<String> keys = new HashSet<>();
         try {
             String token = null;
@@ -127,9 +131,10 @@ public class SeedDataLoader implements ApplicationRunner {
                 token = page.nextContinuationToken();
             } while (token != null);
         } catch (SdkException e) {
-            log.warn("seed: 썸네일 목록을 읽지 못해 썸네일 없이 적재한다 ({})", e.getMessage());
+            log.warn("seed: 썸네일 목록을 읽지 못해 썸네일 연결을 건너뛴다 ({})", e.getMessage());
+            return Optional.empty();
         }
-        return keys;
+        return Optional.of(keys);
     }
 
     /** name,category,base_unit,pantry_staple,aliases(|),unit_conversions(단위:환산량|) */
