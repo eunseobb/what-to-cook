@@ -115,7 +115,8 @@ public class SeedDataLoader implements ApplicationRunner {
 
     /** 시드 썸네일은 S3의 imageKey에 있다(scripts/generate-recipe-thumbnails.py --upload). 올라가 있지 않으면 null */
     private String imageUrl(SeedRecipe recipe, Set<String> uploadedKeys) {
-        return uploadedKeys.contains(recipe.imageKey())
+        // Set.of()는 contains(null)에서 NPE를 던지므로 imageKey가 없는 레시피를 먼저 거른다
+        return recipe.imageKey() != null && uploadedKeys.contains(recipe.imageKey())
                 ? storageProperties.publicBaseUrl() + "/" + recipe.imageKey() : null;
     }
 
