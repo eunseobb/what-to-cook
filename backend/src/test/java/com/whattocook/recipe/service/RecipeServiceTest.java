@@ -168,6 +168,7 @@ class RecipeServiceTest {
         assertThat(copy.getIngredients()).extracting(i -> i.getIngredient().getName()).containsExactly("달걀");
         assertThat(copy.getSteps()).extracting(RecipeStep::getContent).containsExactly("볶는다");
         assertThat(copy.getTags()).containsExactly(korean);
+        verify(eventPublisher).publishEvent(new TasteSignalEvent(1L, 8L, TasteSignal.UPLOAD));
 
         given(recipeRepository.findByIdAndStatus(5L, RecipeStatus.PUBLISHED)).willReturn(Optional.of(recipe(5L)));
         assertThatThrownBy(() -> recipeService.forkAiRecipe(1L, 5L))

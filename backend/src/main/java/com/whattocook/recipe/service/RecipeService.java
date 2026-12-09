@@ -92,7 +92,9 @@ public class RecipeService {
                 .steps(source.getSteps().stream().map(s -> new RecipeStep(s.getContent(), s.getImageUrl())).toList())
                 .tags(source.getTags())
                 .build();
-        return recipeRepository.save(copy).getId();
+        Long copyId = recipeRepository.save(copy).getId();
+        eventPublisher.publishEvent(new TasteSignalEvent(userId, copyId, TasteSignal.UPLOAD));
+        return copyId;
     }
 
     /** @param userId 로그인 사용자면 상세 조회를 취향 신호로 남긴다. 비로그인은 null */
