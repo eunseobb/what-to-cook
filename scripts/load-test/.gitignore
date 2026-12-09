@@ -1,0 +1,3 @@
+# prepare-data.sql이 만드는 k6 입력과 run-scenario.sh 결과 (로컬 산출물)
+k6/data/
+results/
