@@ -123,6 +123,18 @@ class AuthServiceTest {
     }
 
     @Test
+    @DisplayName("소셜 전용 사용자(비밀번호 없음)는 이메일 로그인할 수 없다")
+    void loginSocialOnlyUser() {
+        User user = withId(User.social("chef@example.com", "요리사"), 1L);
+        given(userRepository.findByEmail("chef@example.com")).willReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("chef@example.com", "password123")))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.INVALID_CREDENTIALS);
+        verify(passwordEncoder, never()).matches(any(), any());
+    }
+
+    @Test
     @DisplayName("없는 이메일이면 비밀번호 오류와 같은 INVALID_CREDENTIALS 예외가 난다")
     void loginUnknownEmail() {
         given(userRepository.findByEmail("nobody@example.com")).willReturn(Optional.empty());

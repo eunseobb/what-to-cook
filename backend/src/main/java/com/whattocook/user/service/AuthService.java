@@ -54,7 +54,8 @@ public class AuthService {
 
     public TokenResponse login(LoginRequest request) {
         User user = userRepository.findByEmail(normalizeEmail(request.email()))
-                .filter(u -> passwordEncoder.matches(request.password(), u.getPassword()))
+                // 소셜 전용 사용자는 비밀번호가 없어 이메일 로그인을 할 수 없다.
+                .filter(u -> u.getPassword() != null && passwordEncoder.matches(request.password(), u.getPassword()))
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CREDENTIALS));
         return issueTokens(user.getId());
     }
@@ -71,7 +72,7 @@ public class AuthService {
         refreshTokenRepository.deleteSession(refreshToken);
     }
 
-    private TokenResponse issueTokens(Long userId) {
+    public TokenResponse issueTokens(Long userId) {
         String refreshToken = generateRefreshToken();
         refreshTokenRepository.save(refreshToken, userId, jwtProperties.refreshTokenValidity());
         return new TokenResponse(jwtTokenProvider.createAccessToken(userId), refreshToken);
@@ -83,7 +84,7 @@ public class AuthService {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
-    private static String normalizeEmail(String email) {
+    static String normalizeEmail(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
     }
 }

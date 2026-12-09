@@ -26,6 +26,10 @@ public enum ErrorCode {
     FORBIDDEN(HttpStatus.FORBIDDEN, "A002", "접근 권한이 없습니다."),
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "A003", "이메일 또는 비밀번호가 올바르지 않습니다."),
     INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "A004", "유효하지 않은 Refresh 토큰입니다. 다시 로그인해 주세요."),
+    SOCIAL_LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "A005", "소셜 로그인에 실패했습니다. 다시 시도해 주세요."),
+    VERIFIED_EMAIL_REQUIRED(HttpStatus.BAD_REQUEST, "A006",
+            "인증된 이메일이 있는 소셜 계정만 사용할 수 있습니다. 이메일 제공에 동의하고 이메일 인증을 마쳐 주세요."),
+    UNSUPPORTED_SOCIAL_PROVIDER(HttpStatus.BAD_REQUEST, "A007", "지원하지 않거나 사용할 수 없는 소셜 로그인입니다."),
 
     // User
     DUPLICATE_EMAIL(HttpStatus.CONFLICT, "U001", "이미 가입된 이메일입니다."),

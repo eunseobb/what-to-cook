@@ -13,6 +13,8 @@ public interface UserPreferenceTagRepository extends JpaRepository<UserPreferenc
     @EntityGraph(attributePaths = "tag")
     List<UserPreferenceTag> findAllByUserIdOrderByTagIdAsc(Long userId);
 
+    boolean existsByUserId(Long userId);
+
     /** 온보딩 전체 교체용. 행마다 select·delete하지 않고 한 번에 지운다. */
     @Modifying
     @Query("delete from UserPreferenceTag p where p.user.id = :userId")
