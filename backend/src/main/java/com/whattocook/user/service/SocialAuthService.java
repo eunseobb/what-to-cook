@@ -9,6 +9,7 @@ import com.whattocook.user.domain.User;
 import com.whattocook.user.domain.UserSocialAccount;
 import com.whattocook.user.dto.SocialLoginResponse;
 import com.whattocook.user.dto.TokenResponse;
+import com.whattocook.user.repository.UserPreferenceTagRepository;
 import com.whattocook.user.repository.UserRepository;
 import com.whattocook.user.repository.UserSocialAccountRepository;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +32,7 @@ public class SocialAuthService {
     private final SocialOAuthClient oauthClient;
     private final UserRepository userRepository;
     private final UserSocialAccountRepository socialAccountRepository;
+    private final UserPreferenceTagRepository preferenceTagRepository;
     private final AuthService authService;
     private final TransactionTemplate transactionTemplate;
 
@@ -38,21 +40,23 @@ public class SocialAuthService {
     public SocialLoginResponse login(String providerName, String code) {
         SocialProvider provider = SocialProvider.from(providerName);
         SocialProfile profile = oauthClient.fetchProfile(provider, code);
-        LoginResult result;
+        Long userId;
         try {
-            result = transactionTemplate.execute(status -> findOrCreateUser(provider, profile));
+            userId = transactionTemplate.execute(status -> findOrCreateUser(provider, profile));
         } catch (DataIntegrityViolationException e) {
             // shortcut: 같은 계정의 첫 로그인이 동시에 오면 유니크 제약에 걸려 한쪽은 실패로 돌려준다, 재시도로 충분하다.
             throw new BusinessException(ErrorCode.SOCIAL_LOGIN_FAILED);
         }
-        TokenResponse tokens = authService.issueTokens(result.userId());
-        return new SocialLoginResponse(tokens.accessToken(), tokens.refreshToken(), result.newUser());
+        // 계정 생성 여부가 아니라 온보딩(선호 태그 필수) 완료로 판단한다. 첫 토큰 발급이 실패해도 재로그인 때 온보딩으로 보낸다.
+        boolean newUser = !preferenceTagRepository.existsByUserId(userId);
+        TokenResponse tokens = authService.issueTokens(userId);
+        return new SocialLoginResponse(tokens.accessToken(), tokens.refreshToken(), newUser);
     }
 
-    private LoginResult findOrCreateUser(SocialProvider provider, SocialProfile profile) {
+    private Long findOrCreateUser(SocialProvider provider, SocialProfile profile) {
         var linked = socialAccountRepository.findByProviderAndProviderUserId(provider, profile.providerUserId());
         if (linked.isPresent()) {
-            return new LoginResult(linked.get().getUser().getId(), false);
+            return linked.get().getUser().getId();
         }
         if (!StringUtils.hasText(profile.email()) || !profile.emailVerified()) {
             throw new BusinessException(ErrorCode.VERIFIED_EMAIL_REQUIRED);
@@ -61,14 +65,11 @@ public class SocialAuthService {
         User existing = userRepository.findByEmail(email).orElse(null);
         User user = existing != null ? existing : userRepository.save(User.social(email, nickname(profile, email)));
         socialAccountRepository.saveAndFlush(new UserSocialAccount(user, provider, profile.providerUserId()));
-        return new LoginResult(user.getId(), existing == null);
+        return user.getId();
     }
 
     static String nickname(SocialProfile profile, String email) {
         String name = StringUtils.hasText(profile.name()) ? profile.name().trim() : email.split("@", 2)[0];
         return name.length() > NICKNAME_MAX_LENGTH ? name.substring(0, NICKNAME_MAX_LENGTH) : name;
-    }
-
-    private record LoginResult(Long userId, boolean newUser) {
     }
 }

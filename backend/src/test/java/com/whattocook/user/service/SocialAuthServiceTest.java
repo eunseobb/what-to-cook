@@ -18,6 +18,7 @@ import com.whattocook.user.domain.User;
 import com.whattocook.user.domain.UserSocialAccount;
 import com.whattocook.user.dto.SocialLoginResponse;
 import com.whattocook.user.dto.TokenResponse;
+import com.whattocook.user.repository.UserPreferenceTagRepository;
 import com.whattocook.user.repository.UserRepository;
 import com.whattocook.user.repository.UserSocialAccountRepository;
 import java.util.Optional;
@@ -46,6 +47,8 @@ class SocialAuthServiceTest {
     @Mock
     private UserSocialAccountRepository socialAccountRepository;
     @Mock
+    private UserPreferenceTagRepository preferenceTagRepository;
+    @Mock
     private AuthService authService;
     @Mock
     private TransactionTemplate transactionTemplate;
@@ -55,16 +58,17 @@ class SocialAuthServiceTest {
     @BeforeEach
     void setUp() {
         socialAuthService = new SocialAuthService(oauthClient, userRepository, socialAccountRepository,
-                authService, transactionTemplate);
+                preferenceTagRepository, authService, transactionTemplate);
         given(transactionTemplate.execute(any()))
                 .willAnswer(inv -> inv.<TransactionCallback<?>>getArgument(0).doInTransaction(null));
         given(authService.issueTokens(any())).willReturn(new TokenResponse("access", "refresh"));
     }
 
     @Test
-    @DisplayName("이미 연결된 소셜 계정이면 그 사용자로 로그인하고 newUser=false다")
+    @DisplayName("이미 연결된 소셜 계정이면 그 사용자로 로그인하고, 온보딩을 마쳤으면 newUser=false다")
     void linkedAccount() {
         User user = withId(new User("chef@example.com", "hashed", "요리사"), 1L);
+        given(preferenceTagRepository.existsByUserId(1L)).willReturn(true);
         given(oauthClient.fetchProfile(SocialProvider.GOOGLE, "code"))
                 .willReturn(new SocialProfile("sub-1", null, false, "요리사"));
         given(socialAccountRepository.findByProviderAndProviderUserId(SocialProvider.GOOGLE, "sub-1"))
@@ -78,6 +82,20 @@ class SocialAuthServiceTest {
     }
 
     @Test
+    @DisplayName("연결된 계정이라도 온보딩 전(선호 태그 없음)이면 newUser=true로 온보딩에 보낸다")
+    void linkedAccountBeforeOnboarding() {
+        User user = withId(User.social("chef@example.com", "요리사"), 1L);
+        given(oauthClient.fetchProfile(SocialProvider.GOOGLE, "code"))
+                .willReturn(new SocialProfile("sub-1", null, false, "요리사"));
+        given(socialAccountRepository.findByProviderAndProviderUserId(SocialProvider.GOOGLE, "sub-1"))
+                .willReturn(Optional.of(new UserSocialAccount(user, SocialProvider.GOOGLE, "sub-1")));
+        given(preferenceTagRepository.existsByUserId(1L)).willReturn(false);
+
+        assertThat(socialAuthService.login("google", "code").newUser()).isTrue();
+        verify(socialAccountRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
     @DisplayName("인증된 이메일이 같은 기존 사용자가 있으면 그 계정에 소셜 계정을 연결한다")
     void autoLinkByVerifiedEmail() {
         User user = withId(new User("chef@example.com", "hashed", "요리사"), 1L);
@@ -86,6 +104,7 @@ class SocialAuthServiceTest {
         given(socialAccountRepository.findByProviderAndProviderUserId(SocialProvider.KAKAO, "12345"))
                 .willReturn(Optional.empty());
         given(userRepository.findByEmail("chef@example.com")).willReturn(Optional.of(user));
+        given(preferenceTagRepository.existsByUserId(1L)).willReturn(true);
 
         SocialLoginResponse response = socialAuthService.login("KAKAO", "code");
 
