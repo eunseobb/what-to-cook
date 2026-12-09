@@ -44,7 +44,7 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long>, RecipeRep
             update Recipe r set r.mainImageUrl = :imageUrl
             where r.author is null and r.title = :title
               and (r.mainImageUrl is null or r.mainImageUrl like concat(:seedImagePrefix, '%'))
-              and (r.mainImageUrl is null or r.mainImageUrl <> :imageUrl)
+              and coalesce(r.mainImageUrl, '') <> coalesce(:imageUrl, '')
             """)
     int syncSeedThumbnail(String title, String imageUrl, String seedImagePrefix);
 
