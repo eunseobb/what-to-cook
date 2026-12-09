@@ -7,9 +7,12 @@ import com.whattocook.global.error.ErrorCode;
 import com.whattocook.recipe.domain.Recipe;
 import com.whattocook.recipe.domain.RecipeStatus;
 import com.whattocook.recipe.repository.RecipeRepository;
+import com.whattocook.recommendation.event.TasteSignal;
+import com.whattocook.recommendation.event.TasteSignalEvent;
 import com.whattocook.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +29,7 @@ public class PessimisticLockRecipeLikeService implements RecipeLikeService {
     private final RecipeRepository recipeRepository;
     private final RecipeLikeRepository recipeLikeRepository;
     private final UserRepository userRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     public void like(Long userId, Long recipeId) {
@@ -35,6 +39,7 @@ public class PessimisticLockRecipeLikeService implements RecipeLikeService {
         }
         recipeLikeRepository.save(new RecipeLike(userRepository.getReferenceById(userId), recipe));
         recipe.increaseLikeCount();
+        eventPublisher.publishEvent(new TasteSignalEvent(userId, recipeId, TasteSignal.LIKE));
     }
 
     @Override

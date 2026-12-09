@@ -108,6 +108,7 @@ app:
     taste-weight: 0.25
     popularity-weight: 0.15
     candidate-limit: 200   # 일치율 상위 후보만 DB에서 가져와 점수를 매긴다(후보군 사전 축소).
+    behavior-half-life: P30D  # 좋아요·저장·조회·업로드로 쌓인 태그 가중치가 절반이 되는 시간
   ai:
     pool-size: 4           # LLM 호출 전용 스레드 수 (웹 요청 스레드와 격리)
     queue-capacity: 50     # 스레드가 모두 바쁠 때 대기할 작업 수. 넘치면 429

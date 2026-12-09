@@ -66,8 +66,8 @@ public class RecipeController {
     @Operation(summary = "레시피 상세")
     @SecurityRequirements
     @GetMapping("/{recipeId}")
-    public RecipeDetailResponse get(@PathVariable Long recipeId) {
-        return recipeService.get(recipeId);
+    public RecipeDetailResponse get(@AuthenticationPrincipal Long userId, @PathVariable Long recipeId) {
+        return recipeService.get(recipeId, userId);
     }
 
     @Operation(summary = "레시피 등록", description = "이미지는 업로드가 끝난 URL만 받는다.")

@@ -10,7 +10,7 @@ import org.springframework.data.repository.query.Param;
 public interface PersonalizedRecommendationRepository extends Repository<Recipe, Long> {
 
     /**
-     * 게시 중인 추천 대상 레시피를 취향 점수(사용자 선호 태그 가중치 합), 좋아요 수 순으로 추린다.
+     * 게시 중인 추천 대상 레시피를 취향 점수(태그별 취향 가중치 합, {@link TasteWeightRepository#TASTE_WEIGHTS}), 좋아요 수 순으로 추린다.
      * 대상(커뮤니티 + 좋아요·저장받은 AI 레시피)과 알레르기 하드 필터는 재료 기반 추천(findMatchCandidates)과 같다.
      * shortcut: 취향 점수 상위 limit건만 보므로 후보가 넘치면 취향 태그 없는 인기 레시피가 빠진다. 레시피가 많아지면 인기 상위 후보를 합친다.
      * shortcut: 게시 레시피 전체를 그룹핑한다. 10만 건 부하 테스트에서 느리면 태그·인기 인덱스로 후보를 먼저 줄인다.
@@ -20,7 +20,8 @@ public interface PersonalizedRecommendationRepository extends Repository<Recipe,
                    coalesce(sum(p.weight), 0) as tasteScore
             from recipe r
             left join recipe_tag rt on rt.recipe_id = r.id
-            left join user_preference_tag p on p.tag_id = rt.tag_id and p.user_id = :userId
+            left join (""" + TasteWeightRepository.TASTE_WEIGHTS + """
+            ) p on p.tag_id = rt.tag_id
             where r.status = 'PUBLISHED'
               and (r.source = 'COMMUNITY'
                    or (r.author_id is null and r.ingredient_set_hash is null) -- 시드 레시피
@@ -34,7 +35,8 @@ public interface PersonalizedRecommendationRepository extends Repository<Recipe,
             order by coalesce(sum(p.weight), 0) desc, r.like_count desc, r.id desc
             limit :limit
             """, nativeQuery = true)
-    List<TasteCandidate> findTasteCandidates(@Param("userId") Long userId, @Param("limit") int limit);
+    List<TasteCandidate> findTasteCandidates(@Param("userId") Long userId,
+                                             @Param("halfLifeSeconds") double halfLifeSeconds, @Param("limit") int limit);
 
     interface TasteCandidate {
         Long getRecipeId();

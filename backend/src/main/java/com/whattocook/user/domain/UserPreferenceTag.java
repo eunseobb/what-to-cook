@@ -16,8 +16,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * 사용자 선호 태그와 가중치. 취향 점수는 이 가중치와 레시피 태그의 가중합이다.
- * 온보딩에서 고른 태그는 초기 가중치로 들어가고, 행동 반영(F3-2)이 가중치를 바꾼다.
+ * 온보딩에서 고른 선호 태그와 가중치. 행동 기반 가중치(F3-2)는 user_behavior_tag_weight에 따로 쌓고,
+ * 취향 점수는 두 가중치를 합쳐 계산한다(TasteWeightRepository).
  */
 @Getter
 @Entity

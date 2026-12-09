@@ -1,5 +1,7 @@
 package com.whattocook.recommendation;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -16,6 +18,8 @@ import com.whattocook.recipe.domain.Tag;
 import com.whattocook.recipe.domain.TagType;
 import com.whattocook.recipe.repository.RecipeRepository;
 import com.whattocook.recipe.repository.TagRepository;
+import com.whattocook.recommendation.repository.TasteWeightRepository;
+import com.whattocook.recommendation.repository.TasteWeightRepository.TagWeight;
 import com.whattocook.support.TestcontainersConfiguration;
 import com.whattocook.user.domain.ExclusionType;
 import com.whattocook.user.domain.User;
@@ -60,6 +64,8 @@ class PersonalizedRecommendationIntegrationTest {
     private UserPreferenceTagRepository preferenceTagRepository;
     @Autowired
     private UserExcludedIngredientRepository excludedIngredientRepository;
+    @Autowired
+    private TasteWeightRepository tasteWeightRepository;
 
     private User user;
     private Ingredient egg;
@@ -109,6 +115,23 @@ class PersonalizedRecommendationIntegrationTest {
         mockMvc.perform(request("?size=51"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("C001"));
+    }
+
+    @Test
+    @DisplayName("로그인 사용자가 상세를 조회하면 커밋 뒤 비동기로 그 레시피 태그의 취향 가중치가 오른다")
+    void viewRaisesTasteWeight() throws Exception {
+        mockMvc.perform(get("/api/recipes/" + recipes.get(1).getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtTokenProvider.createAccessToken(user.getId())))
+                .andExpect(status().isOk());
+
+        // 온보딩 1.0 + 상세 조회 0.5. 리스너가 다른 스레드에서 돌므로 반영될 때까지 잠깐 기다린다.
+        double weight = 0;
+        for (int i = 0; i < 50 && weight < 1.5; i++) {
+            Thread.sleep(100);
+            weight = tasteWeightRepository.findTasteWeights(user.getId(), 30 * 24 * 3600).stream()
+                    .filter(w -> w.getTagId().equals(favorite.getId())).mapToDouble(TagWeight::getWeight).sum();
+        }
+        assertThat(weight).isCloseTo(1.5, within(1e-3));
     }
 
     private MockHttpServletRequestBuilder request(String query) {

@@ -14,6 +14,8 @@ import com.whattocook.global.error.ErrorCode;
 import com.whattocook.recipe.domain.Recipe;
 import com.whattocook.recipe.domain.RecipeStatus;
 import com.whattocook.recipe.repository.RecipeRepository;
+import com.whattocook.recommendation.event.TasteSignal;
+import com.whattocook.recommendation.event.TasteSignalEvent;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -21,6 +23,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 @ExtendWith(MockitoExtension.class)
 class RecipeBookmarkServiceTest {
@@ -30,17 +33,32 @@ class RecipeBookmarkServiceTest {
     @Mock
     private RecipeRepository recipeRepository;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     @InjectMocks
     private RecipeBookmarkService recipeBookmarkService;
 
     @Test
-    @DisplayName("게시 중인 레시피는 저장한다(이미 저장돼 있으면 insertIfAbsent가 무시한다)")
+    @DisplayName("게시 중인 레시피는 저장하고 취향 신호를 남긴다")
     void bookmark() {
         given(recipeRepository.findByIdAndStatus(5L, RecipeStatus.PUBLISHED)).willReturn(Optional.of(mock(Recipe.class)));
+        given(recipeBookmarkRepository.insertIfAbsent(1L, 5L)).willReturn(1);
 
         recipeBookmarkService.bookmark(1L, 5L);
 
-        verify(recipeBookmarkRepository).insertIfAbsent(1L, 5L);
+        verify(eventPublisher).publishEvent(new TasteSignalEvent(1L, 5L, TasteSignal.BOOKMARK));
+    }
+
+    @Test
+    @DisplayName("이미 저장한 레시피는 insertIfAbsent가 무시하고 취향 신호도 다시 남기지 않는다")
+    void bookmarkTwice() {
+        given(recipeRepository.findByIdAndStatus(5L, RecipeStatus.PUBLISHED)).willReturn(Optional.of(mock(Recipe.class)));
+        given(recipeBookmarkRepository.insertIfAbsent(1L, 5L)).willReturn(0);
+
+        recipeBookmarkService.bookmark(1L, 5L);
+
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test

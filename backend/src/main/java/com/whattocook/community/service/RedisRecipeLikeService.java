@@ -6,11 +6,14 @@ import com.whattocook.global.error.BusinessException;
 import com.whattocook.global.error.ErrorCode;
 import com.whattocook.recipe.domain.RecipeStatus;
 import com.whattocook.recipe.repository.RecipeRepository;
+import com.whattocook.recommendation.event.TasteSignal;
+import com.whattocook.recommendation.event.TasteSignalEvent;
 import com.whattocook.user.repository.UserRepository;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -39,6 +42,7 @@ public class RedisRecipeLikeService implements RecipeLikeService {
     private final UserRepository userRepository;
     private final StringRedisTemplate redisTemplate;
     private final TransactionTemplate transactionTemplate;
+    private final ApplicationEventPublisher eventPublisher;
 
     // Redis 증감은 트랜잭션 마지막에 한다: Redis가 실패하면 좋아요 행도 롤백돼 카운트와 어긋나지 않는다.
     @Override
@@ -52,6 +56,7 @@ public class RedisRecipeLikeService implements RecipeLikeService {
             throw new BusinessException(ErrorCode.ALREADY_LIKED);
         }
         redisTemplate.opsForHash().increment(DELTA_KEY, recipeId.toString(), 1);
+        eventPublisher.publishEvent(new TasteSignalEvent(userId, recipeId, TasteSignal.LIKE));
     }
 
     @Override

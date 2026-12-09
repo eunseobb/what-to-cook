@@ -60,7 +60,11 @@ class PersonalizedRecommendationRepositoryTest {
     @Autowired
     private RecipeLikeRepository recipeLikeRepository;
     @Autowired
+    private TasteWeightRepository tasteWeightRepository;
+    @Autowired
     private EntityManager em;
+
+    private static final double HALF_LIFE = 30 * 24 * 3600;
 
     private User user;
     private User other;
@@ -101,7 +105,7 @@ class PersonalizedRecommendationRepositoryTest {
         em.createNativeQuery("update recipe set like_count = 5 where id = :id")
                 .setParameter("id", westernOnly.getId()).executeUpdate();
 
-        List<TasteCandidate> candidates = repository.findTasteCandidates(user.getId(), 10);
+        List<TasteCandidate> candidates = repository.findTasteCandidates(user.getId(), HALF_LIFE, 10);
 
         // 다른 사용자의 취향(양식)은 점수에 안 들어가고, 취향 점수가 같으면 좋아요 수 → 최신 순이다.
         assertThat(candidates)
@@ -117,8 +121,21 @@ class PersonalizedRecommendationRepositoryTest {
         recipe("한식", RecipeSource.COMMUNITY, List.of(korean), egg);
         em.flush();
 
-        assertThat(repository.findTasteCandidates(user.getId(), 1))
+        assertThat(repository.findTasteCandidates(user.getId(), HALF_LIFE, 1))
                 .extracting(TasteCandidate::getRecipeId).containsExactly(both.getId());
+    }
+
+    @Test
+    @DisplayName("행동 기반 가중치도 취향 점수에 더한다")
+    void behaviorWeight() {
+        Recipe koreanOnly = recipe("한식", RecipeSource.COMMUNITY, List.of(korean), egg);
+        Recipe westernOnly = recipe("양식", RecipeSource.COMMUNITY, List.of(western), egg);
+        em.flush();
+        tasteWeightRepository.addWeight(user.getId(), westernOnly.getId(), 3, HALF_LIFE);
+
+        assertThat(repository.findTasteCandidates(user.getId(), HALF_LIFE, 10))
+                .extracting(TasteCandidate::getRecipeId, TasteCandidate::getTasteScore)
+                .containsExactly(tuple(westernOnly.getId(), 3.0), tuple(koreanOnly.getId(), 1.0));
     }
 
     private Ingredient ingredient(String name) {
