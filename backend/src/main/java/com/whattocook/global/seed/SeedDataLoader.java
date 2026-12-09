@@ -27,8 +27,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -39,10 +41,16 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import software.amazon.awssdk.core.exception.SdkException;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
+import software.amazon.awssdk.services.s3.model.S3Object;
 
 /**
  * 콜드 스타트용 시드 데이터(재료 마스터, AI 생성 레시피, 재료 가격)를 local 프로파일에서만 적재한다.
  * 테이블별로 비어 있을 때 적재하고, 기존 시드 레시피에는 새 썸네일을 연결한다.
+ * 썸네일은 버킷에 객체가 있을 때만 연결한다(새 환경은 버킷이 비어 있어 404가 난다).
  * 자동완성 색인은 ApplicationReadyEvent에서 다시 만들어지므로 여기서 적재한 재료도 반영된다.
  */
 @Slf4j
@@ -54,12 +62,14 @@ public class SeedDataLoader implements ApplicationRunner {
     static final String INGREDIENTS = "seed/ingredients.csv";
     static final String RECIPES = "seed/recipes.json";
     static final String PRICES = "seed/ingredient-prices.csv";
+    static final String SEED_IMAGE_PREFIX = "seed/";
 
     private final IngredientRepository ingredientRepository;
     private final RecipeRepository recipeRepository;
     private final TagRepository tagRepository;
     private final IngredientPriceRepository ingredientPriceRepository;
     private final StorageProperties storageProperties;
+    private final S3Client s3Client;
 
     @Override
     @Transactional
@@ -73,18 +83,20 @@ public class SeedDataLoader implements ApplicationRunner {
                 .collect(Collectors.toMap(Ingredient::getName, Function.identity()));
 
         List<SeedRecipe> seedRecipes = readRecipes();
+        Set<String> uploadedKeys = uploadedSeedImageKeys();
         if (recipeRepository.count() == 0) {
             Map<String, Tag> tagByName = tagRepository.findAll().stream()
                     .collect(Collectors.toMap(Tag::getName, Function.identity()));
             List<Recipe> recipes = seedRecipes.stream()
-                    .map(r -> r.toRecipe(ingredientByName, tagByName, imageUrl(r))).toList();
+                    .map(r -> r.toRecipe(ingredientByName, tagByName, imageUrl(r, uploadedKeys))).toList();
             recipeRepository.saveAll(recipes);
             log.info("seed: recipes {}", recipes.size());
         } else {
-            String seedImagePrefix = storageProperties.publicBaseUrl() + "/seed/";
+            String seedImagePrefix = storageProperties.publicBaseUrl() + "/" + SEED_IMAGE_PREFIX;
             for (SeedRecipe recipe : seedRecipes) {
-                if (recipe.imageKey() != null) {
-                    recipeRepository.syncSeedThumbnail(recipe.title(), imageUrl(recipe), seedImagePrefix);
+                String imageUrl = imageUrl(recipe, uploadedKeys);
+                if (imageUrl != null) {
+                    recipeRepository.syncSeedThumbnail(recipe.title(), imageUrl, seedImagePrefix);
                 }
             }
         }
@@ -97,9 +109,27 @@ public class SeedDataLoader implements ApplicationRunner {
         }
     }
 
-    /** 시드 썸네일은 S3의 imageKey에 있다(scripts/generate-recipe-thumbnails.py --upload). */
-    private String imageUrl(SeedRecipe recipe) {
-        return recipe.imageKey() == null ? null : storageProperties.publicBaseUrl() + "/" + recipe.imageKey();
+    /** 시드 썸네일은 S3의 imageKey에 있다(scripts/generate-recipe-thumbnails.py --upload). 올라가 있지 않으면 null */
+    private String imageUrl(SeedRecipe recipe, Set<String> uploadedKeys) {
+        return uploadedKeys.contains(recipe.imageKey())
+                ? storageProperties.publicBaseUrl() + "/" + recipe.imageKey() : null;
+    }
+
+    /** 레시피마다 HeadObject를 보내지 않고 접두어 목록을 한 번에 받는다. 스토리지가 꺼져 있으면 썸네일 없이 기동한다. */
+    private Set<String> uploadedSeedImageKeys() {
+        Set<String> keys = new HashSet<>();
+        try {
+            String token = null;
+            do {
+                ListObjectsV2Response page = s3Client.listObjectsV2(ListObjectsV2Request.builder()
+                        .bucket(storageProperties.bucket()).prefix(SEED_IMAGE_PREFIX).continuationToken(token).build());
+                page.contents().stream().map(S3Object::key).forEach(keys::add);
+                token = page.nextContinuationToken();
+            } while (token != null);
+        } catch (SdkException e) {
+            log.warn("seed: 썸네일 목록을 읽지 못해 썸네일 없이 적재한다 ({})", e.getMessage());
+        }
+        return keys;
     }
 
     /** name,category,base_unit,pantry_staple,aliases(|),unit_conversions(단위:환산량|) */
