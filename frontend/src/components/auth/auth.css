@@ -20,6 +20,16 @@
   max-width: 400px;
 }
 
+.auth__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.auth__body[hidden] {
+  display: none;
+}
+
 .auth__heading {
   display: flex;
   flex-direction: column;
@@ -131,7 +141,139 @@
   color: var(--color-danger);
 }
 
+/* "또는" 구분선 */
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--color-hairline);
+}
+
+.auth-divider__label {
+  font-size: 13px;
+  color: var(--color-text-muted-soft);
+}
+
+/* 소셜 로그인 버튼: 색은 브랜드 가이드 토큰(--color-kakao*, --color-google-*)을 쓴다 */
+.auth-social {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.auth-social__button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 52px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.auth-social__button--kakao {
+  background: var(--color-kakao);
+  color: var(--color-kakao-label);
+}
+
+.auth-social__button--kakao svg {
+  color: var(--color-kakao-symbol);
+}
+
+.auth-social__button--google {
+  border-color: var(--color-google-border);
+  background: var(--color-surface-input);
+  color: var(--color-google-label);
+}
+
+.auth-social__button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* 회원가입의 "이메일로 회원가입" 펼침 버튼. 펼치면 화살표가 위를 향한다. */
+.auth-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 52px;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-input);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.auth-toggle__chevron {
+  color: var(--color-text-muted);
+  transform: rotate(180deg);
+}
+
+.auth-toggle[aria-expanded='true'] .auth-toggle__chevron {
+  transform: none;
+}
+
+/* 소셜 로그인 콜백 "로그인 중…" */
+.auth--callback {
+  gap: var(--space-4);
+  text-align: center;
+}
+
+.auth__spinner {
+  animation: auth-spin 1s linear infinite;
+}
+
+.auth__spinner-track {
+  stroke: var(--color-hairline);
+}
+
+.auth__spinner-arc {
+  stroke: var(--color-primary);
+}
+
+@keyframes auth-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth__spinner {
+    animation: none;
+  }
+}
+
+.auth__callback-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.auth__callback-desc {
+  margin: 0;
+  font-size: 15px;
+  color: var(--color-text-muted);
+}
+
 .auth__close:focus-visible,
+.auth-toggle:focus-visible,
+.auth-social__button:focus-visible,
 .auth__submit:focus-visible,
 .auth__switch-link:focus-visible,
 .auth-field__input:focus-visible {
@@ -164,5 +306,10 @@
 
   .auth__form {
     max-width: none;
+  }
+
+  .auth--callback {
+    justify-content: center;
+    min-height: calc(100dvh - var(--space-8));
   }
 }
