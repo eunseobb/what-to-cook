@@ -1,4 +1,12 @@
 # Demo 연결 정보는 DemoEnvironmentPostProcessor가 DEMO_*에서만 읽는다.
+spring:
+  ai:
+    chat:
+      observations:
+        log-prompt: false
+        log-completion: false
+        include-error-logging: false
+
 springdoc:
   api-docs:
     enabled: false
@@ -20,3 +28,8 @@ logging:
   structured:
     format:
       console: ecs
+
+  level:
+    org.hibernate.engine.jdbc.spi.SqlExceptionHelper: "OFF"
+    org.hibernate.orm.jdbc.bind: "OFF"
+    com.whattocook.ai.service.AiRecipeDraftValidator: WARN

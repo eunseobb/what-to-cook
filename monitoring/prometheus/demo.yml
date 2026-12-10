@@ -1,0 +1,18 @@
+global:
+  scrape_interval: 5s
+  scrape_timeout: 3s
+
+scrape_configs:
+  # Keep the existing dashboard's backend job label.
+  - job_name: what-to-cook
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['backend:8081']
+
+  - job_name: redis
+    static_configs:
+      - targets: ['redis-exporter:9121']
+
+  - job_name: demo-vm
+    static_configs:
+      - targets: ['node-exporter:9100']

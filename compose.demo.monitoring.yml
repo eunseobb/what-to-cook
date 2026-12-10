@@ -1,0 +1,68 @@
+# Overlay for compose.demo.yml. App and probe traffic stay on separate Compose networks.
+services:
+  backend:
+    networks:
+      demo-monitoring:
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=14d
+      - --storage.tsdb.retention.size=3GB
+    networks: [demo-monitoring]
+    volumes:
+      - ./monitoring/prometheus/demo.yml:/etc/prometheus/prometheus.yml:ro
+      - demo-prometheus-data:/prometheus
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    networks: [demo-monitoring]
+    ports:
+      - "127.0.0.1:${DEMO_GRAFANA_PORT:-3000}:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${DEMO_GRAFANA_ADMIN_PASSWORD:?Set DEMO_GRAFANA_ADMIN_PASSWORD}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./monitoring/grafana/demo-dashboards:/var/lib/grafana/dashboards/demo:ro
+      - demo-grafana-data:/var/lib/grafana
+    restart: unless-stopped
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.74.0
+    environment:
+      REDIS_ADDR: redis://redis:6379
+      REDIS_USER: default
+      REDIS_PASSWORD: ${DEMO_REDIS_PASSWORD:?Set DEMO_REDIS_PASSWORD}
+    networks: [demo-monitoring, demo-data]
+    restart: unless-stopped
+
+  node-exporter:
+    image: prom/node-exporter:v1.9.1
+    # CPU and memory are read from the VM kernel. The VM filesystem is not mounted.
+    pid: host
+    command:
+      - --collector.disable-defaults
+      - --collector.cpu
+      - --collector.meminfo
+      - --collector.loadavg
+    networks: [demo-monitoring]
+    restart: unless-stopped
+
+networks:
+  demo-monitoring:
+    internal: true
+
+volumes:
+  demo-prometheus-data:
+  demo-grafana-data:
