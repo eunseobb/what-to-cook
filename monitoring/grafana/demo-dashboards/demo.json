@@ -528,6 +528,39 @@
           "legendFormat": "계정 집계"
         }
       ]
+    },
+    {
+      "id": 18,
+      "title": "테스트 세션 길이 (최근 1일)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "wtc-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 64
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, end) (increase(wtc_demo_session_duration_seconds_bucket{job=\"what-to-cook\"}[1d])))",
+          "legendFormat": "p50 {{end}}"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.9, sum by (le, end) (increase(wtc_demo_session_duration_seconds_bucket{job=\"what-to-cook\"}[1d])))",
+          "legendFormat": "p90 {{end}}"
+        }
+      ]
     }
   ]
 }

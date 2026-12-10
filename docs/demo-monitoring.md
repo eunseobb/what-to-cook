@@ -24,8 +24,11 @@ Grafana에서 **What To Cook · Demo 모니터링**을 연다. API 처리량·�
 | 계정 점유·가용·초기화 대기 | `wtc_demo_accounts` |
 | 계정 할당 실패 | `wtc_demo_allocation_failures_total` |
 | 세션 만료·반환 | `wtc_demo_sessions_expired_total`, `wtc_demo_sessions_returned_total` |
+| 세션 길이(배정~반환·만료, `end` 레이블) | `wtc_demo_session_duration_seconds_bucket` |
 | 초기화 성공·실패 | `wtc_demo_resets_total` |
 | AI 모델 호출·토큰 | `gen_ai_client_operation_seconds_count`, `gen_ai_client_token_usage_total` |
+
+세션 길이는 계정 배정 시점부터 슬롯이 반환되거나 만료로 처리될 때까지의 시간이다. `end="expired"`는 마지막 활동 후 유휴 만료(30분)와 정리 주기가 더해진 값이므로 실제 체험 시간보다 길다. 계정 점유 시간으로 읽는다.
 
 계정 상태는 5초마다 확정된 PostgreSQL 상태를 집계한다. Redis 점유 키가 만료된 슬롯은 세션 정리 작업이 상태를 갱신할 때까지 점유 중으로 표시될 수 있다. DB 집계에 실패하면 `wtc_demo_snapshot_available`이 0이고 계정 수가 비어 보인다. 계정 ID, 세션 ID, 토큰 및 개인 입력은 demo 지표 레이블과 오류 로그에서 제외한다.
 
