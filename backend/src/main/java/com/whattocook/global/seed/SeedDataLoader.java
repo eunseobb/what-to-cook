@@ -49,14 +49,14 @@ import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.S3Object;
 
 /**
- * 콜드 스타트용 시드 데이터(재료 마스터, AI 생성 레시피, 재료 가격)를 local 프로파일에서만 적재한다.
+ * 콜드 스타트용 시드 데이터(재료 마스터, AI 생성 레시피, 재료 가격)를 local 및 demo 프로파일에서 적재한다.
  * 테이블별로 비어 있을 때 적재하고, 기존 시드 레시피에는 새 썸네일을 연결한다.
  * 썸네일은 버킷에 객체가 있을 때만 연결한다(새 환경은 버킷이 비어 있어 404가 난다).
  * 자동완성 색인은 ApplicationReadyEvent에서 다시 만들어지므로 여기서 적재한 재료도 반영된다.
  */
 @Slf4j
 @Component
-@Profile("local")
+@Profile({"local", "demo"})
 @RequiredArgsConstructor
 public class SeedDataLoader implements ApplicationRunner {
 
