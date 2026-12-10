@@ -2,7 +2,12 @@ package com.whattocook.user.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.whattocook.ai.service.AiRateLimiter;
+import com.whattocook.global.config.StorageProperties;
 import com.whattocook.global.error.BusinessException;
 import com.whattocook.global.error.ErrorCode;
 import com.whattocook.global.security.JwtProperties;
@@ -32,11 +37,16 @@ import org.springframework.core.env.StandardEnvironment;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.util.unit.DataSize;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.paginators.ListObjectsV2Iterable;
 
 @Testcontainers(disabledWithoutDocker = true)
 class DemoLoginIntegrationTest {
@@ -157,7 +167,7 @@ class DemoLoginIntegrationTest {
 
     @Test
     void elevenConcurrentLoginsIssueTenDifferentAccountsAndRejectADuplicateRequest() throws Exception {
-        DemoSessionService sessions = sessions(userId -> { });
+        DemoSessionService sessions = sessions(dataResetter(mock(S3Client.class)));
         var beans = new StaticListableBeanFactory();
         beans.addBean("sessions", sessions);
         var login = new DemoLoginService(JdbcClient.create(demoDataSource), guard,
@@ -299,6 +309,88 @@ class DemoLoginIntegrationTest {
             continueRequest.countDown();
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    void quarantinesOnStorageFailureAndRemovesSessionDataBeforeReassignment() {
+        JdbcClient demoJdbc = JdbcClient.create(demoDataSource);
+        S3Client storage = mock(S3Client.class);
+        ListObjectsV2Iterable emptyBucket = mock(ListObjectsV2Iterable.class);
+        when(emptyBucket.iterator()).thenAnswer(call -> List.of().iterator());
+        when(storage.listObjectsV2Paginator(any(ListObjectsV2Request.class)))
+                .thenThrow(new IllegalStateException("storage unavailable"))
+                .thenReturn(emptyBucket);
+        DemoAccountDataResetter resetter = dataResetter(storage);
+        DemoSessionService sessions = sessions(resetter);
+        AccessToken old = claims(allocateFirst(sessions));
+        UUID ticket = UUID.randomUUID();
+        long seedRecipe = demoJdbc.sql("""
+                INSERT INTO recipe (source, title, difficulty, cook_time_minutes, servings, like_count, status,
+                    created_at, updated_at) VALUES ('COMMUNITY', '공통 시드', 'EASY', 1, 1, 2, 'PUBLISHED', now(), now())
+                RETURNING id
+                """).query(Long.class).single();
+        long ownedRecipe = demoJdbc.sql("""
+                INSERT INTO recipe (author_id, source, title, difficulty, cook_time_minutes, servings,
+                    status, created_at, updated_at)
+                VALUES (1, 'COMMUNITY', '이전 사용자 레시피', 'EASY', 1, 1, 'PUBLISHED', now(), now())
+                RETURNING id
+                """).query(Long.class).single();
+        demoJdbc.sql("""
+                INSERT INTO recipe_like (user_id, recipe_id, created_at, updated_at)
+                VALUES (1, :seedRecipe, now(), now()), (2, :seedRecipe, now(), now())
+                """).param("seedRecipe", seedRecipe).update();
+        long parent = demoJdbc.sql("""
+                INSERT INTO comment (recipe_id, user_id, content, created_at, updated_at)
+                VALUES (:seedRecipe, 1, '이전 사용자 댓글', now(), now()) RETURNING id
+                """).param("seedRecipe", seedRecipe).query(Long.class).single();
+        long otherReply = demoJdbc.sql("""
+                INSERT INTO comment (recipe_id, user_id, parent_id, content, created_at, updated_at)
+                VALUES (:seedRecipe, 2, :parent, '다른 사용자 댓글', now(), now()) RETURNING id
+                """).param("seedRecipe", seedRecipe).param("parent", parent).query(Long.class).single();
+        demoJdbc.sql("""
+                INSERT INTO demo_upload_ticket VALUES (:ticket, 1, :sessionId, 'recipes/1/old.png', 'image/png',
+                    10, now() + interval '5 minutes')
+                """).param("ticket", ticket).param("sessionId", old.demoSessionId()).update();
+        demoJdbc.sql("""
+                INSERT INTO user_preference_tag (user_id, tag_id, weight, created_at, updated_at)
+                VALUES (1, 1, 1, now(), now()), (2, 1, 1, now(), now())
+                """).update();
+
+        sessions.logout(old.userId(), old.demoSessionId());
+        sessions.resetExpiredAccounts();
+        assertThat(sessions.hasPendingReset()).isTrue();
+        assertThat(demoJdbc.sql("SELECT id FROM recipe WHERE id = :id").param("id", ownedRecipe)
+                .query(Long.class).optional()).contains(ownedRecipe);
+        assertThat(sessions.allocate(UUID.randomUUID(), List.of(FIRST_USER))).isEmpty();
+
+        // Similar to a restart, the new service instance sees the same durable pending account.
+        DemoSessionService restarted = sessions(resetter);
+        restarted.resetExpiredAccounts();
+        restarted.resetExpiredAccounts();
+        AccessToken current = claims(allocateFirst(restarted));
+        assertThat(current.demoSessionId()).isNotEqualTo(old.demoSessionId());
+        assertThat(demoJdbc.sql("SELECT id FROM recipe WHERE id = :id").param("id", ownedRecipe)
+                .query(Long.class).optional()).isEmpty();
+        assertThat(demoJdbc.sql("SELECT like_count FROM recipe WHERE id = :id").param("id", seedRecipe)
+                .query(Integer.class).single()).isEqualTo(1);
+        assertThat(demoJdbc.sql("SELECT id FROM comment WHERE id = :id AND parent_id IS NULL")
+                .param("id", otherReply).query(Long.class).single()).isEqualTo(otherReply);
+        assertThat(demoJdbc.sql("SELECT user_id FROM user_preference_tag ORDER BY user_id")
+                .query(Long.class).list()).containsExactly(2L);
+        var uploads = new DemoImageUploadService(demoJdbc, restarted, storage, storageProperties());
+        assertThatExceptionOfType(BusinessException.class)
+                .isThrownBy(() -> uploads.upload(ticket, new MockHttpServletRequest()))
+                .satisfies(e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
+    }
+
+    private static DemoAccountDataResetter dataResetter(S3Client storage) {
+        return new DemoAccountDataResetter(JdbcClient.create(demoDataSource), storage, storageProperties(),
+                new AiRateLimiter(redis, null));
+    }
+
+    private static StorageProperties storageProperties() {
+        return new StorageProperties(null, "us-east-1", "whattocook-demo-images", null, null,
+                "http://localhost/images", Duration.ofMinutes(5), DataSize.ofMegabytes(5));
     }
 
     @Test

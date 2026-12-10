@@ -9,8 +9,10 @@ import com.whattocook.global.error.BusinessException;
 import com.whattocook.global.error.ErrorCode;
 import com.whattocook.recipe.dto.PresignedUrlRequest;
 import com.whattocook.recipe.dto.PresignedUrlResponse;
+import com.whattocook.user.demo.DemoImageUploadService;
 import java.time.Duration;
 import java.time.Instant;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,8 +29,8 @@ class ImageUploadServiceTest {
             Duration.ofMinutes(5), DataSize.ofMegabytes(5));
     private final S3Presigner presigner = new S3Config().s3Presigner(properties);
     private final ImageUploadService service = new ImageUploadService(presigner, properties,
-            new org.springframework.beans.factory.support.StaticListableBeanFactory()
-                    .getBeanProvider(com.whattocook.user.demo.DemoImageUploadService.class));
+            new StaticListableBeanFactory()
+                    .getBeanProvider(DemoImageUploadService.class));
 
     @AfterEach
     void tearDown() {
