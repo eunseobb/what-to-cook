@@ -52,6 +52,7 @@ public class DemoEnvironmentPostProcessor implements EnvironmentPostProcessor, O
         settings.put("spring.datasource.username", DATABASE);
         settings.put("spring.datasource.password", isolatedSecret(environment, "DEMO_DB_PASSWORD",
                 "spring.datasource.password", "DB_PASSWORD", "whattocook"));
+        settings.put("spring.flyway.locations", "classpath:db/migration,classpath:db/demo");
         settings.put("spring.data.redis.host", required(environment, "DEMO_REDIS_HOST"));
         settings.put("spring.data.redis.port", environment.getProperty("DEMO_REDIS_PORT", "6379"));
         settings.put("spring.data.redis.username", "default");
