@@ -2,7 +2,7 @@
 --   psql -h localhost -p 5432 -U whattocook -d whattocook -v ON_ERROR_STOP=1 -f scripts/load-test/dummy-data.sql
 --   규모 조절: -v users=10000 -v recipes=100000 -v ai_sets=2000
 -- 전제: local 프로파일로 앱을 한 번 띄워 Flyway 마이그레이션과 재료 마스터 시드가 들어가 있어야 한다.
--- 다시 실행하면 이전 더미 데이터(이메일 @dummy.example.com 사용자, 제목 '[더미] ' 레시피)를 지우고 새로 만든다.
+-- 다시 실행하면 이 스크립트가 기록한 ID로 이전 더미 데이터를 정리한다.
 -- 시간은 앱과 같이 UTC로 저장한다(hibernate.jdbc.time_zone: UTC).
 
 \if :{?users}
@@ -29,16 +29,29 @@ BEGIN
     END IF;
 END $$;
 
+-- 생성과 정리를 같은 트랜잭션으로 묶고 동시에 두 번 실행하지 않도록 직렬화한다.
+SELECT pg_advisory_xact_lock(hashtext('wtc-load-test-dummy-data'));
+CREATE TABLE IF NOT EXISTS load_test_dummy_user (
+    id bigint PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS load_test_dummy_recipe (
+    id bigint PRIMARY KEY REFERENCES recipe (id) ON DELETE CASCADE
+);
+
 -- 1. 이전 더미 데이터 정리. k6가 더미 사용자로 만든 레시피·댓글·좋아요도 함께 지운다.
 CREATE TEMP TABLE old_user ON COMMIT DROP AS
-SELECT id FROM users WHERE email LIKE '%@dummy.example.com';
+SELECT id FROM load_test_dummy_user;
 CREATE TEMP TABLE old_recipe ON COMMIT DROP AS
-SELECT id FROM recipe WHERE title LIKE '[더미] %' OR author_id IN (SELECT id FROM old_user);
+SELECT id FROM load_test_dummy_recipe
+UNION
+SELECT id FROM recipe WHERE author_id IN (SELECT id FROM old_user);
 CREATE TEMP TABLE old_comment ON COMMIT DROP AS
 SELECT id FROM comment
 WHERE recipe_id IN (SELECT id FROM old_recipe) OR user_id IN (SELECT id FROM old_user);
 DELETE FROM comment WHERE id IN (SELECT id FROM old_comment) OR parent_id IN (SELECT id FROM old_comment);
 DELETE FROM report WHERE reporter_id IN (SELECT id FROM old_user);
+CREATE TEMP TABLE affected_recipe_likes ON COMMIT DROP AS
+SELECT DISTINCT recipe_id FROM recipe_like WHERE user_id IN (SELECT id FROM old_user);
 DELETE FROM recipe_like WHERE user_id IN (SELECT id FROM old_user) OR recipe_id IN (SELECT id FROM old_recipe);
 DELETE FROM recipe_bookmark WHERE user_id IN (SELECT id FROM old_user) OR recipe_id IN (SELECT id FROM old_recipe);
 DELETE FROM recipe WHERE id IN (SELECT id FROM old_recipe); -- 재료·단계·태그는 ON DELETE CASCADE
@@ -55,19 +68,23 @@ CREATE TEMP TABLE tag_by_type ON COMMIT DROP AS
 SELECT type, array_agg(id ORDER BY id) AS ids FROM tag GROUP BY type;
 
 -- 2. 사용자. 비밀번호는 모두 dummy1234! (BCrypt cost 10)
+WITH inserted AS (
 INSERT INTO users (email, password, nickname, created_at, updated_at)
 SELECT format('user%s@dummy.example.com', g),
        '$2a$10$pINpRgStge2/ZlEoG2u8yOMCH.DKJkdSPs60bk4vfBWN5VqF..TLy',
        format('더미%s', g), t, t
 FROM (SELECT g, (now() AT TIME ZONE 'utc') - random() * interval '400 days' AS t
-      FROM generate_series(1, :users) g) s;
+      FROM generate_series(1, :users) g) s
+RETURNING id
+)
+INSERT INTO load_test_dummy_user SELECT id FROM inserted;
 
 -- 사용자별 좋아요·저장 개수는 소수에 몰리도록 random()^2로 뽑는다(평균 50, 10).
 CREATE TEMP TABLE du ON COMMIT DROP AS
 SELECT id, row_number() OVER (ORDER BY id) - 1 AS n,
        floor(power(random(), 2) * 150)::int AS like_n,
        floor(power(random(), 2) * 30)::int AS bookmark_n
-FROM users WHERE email LIKE '%@dummy.example.com';
+FROM load_test_dummy_user;
 
 INSERT INTO user_preference_tag (user_id, tag_id, weight, created_at, updated_at)
 SELECT u.id, t.id, 1.0, now() AT TIME ZONE 'utc', now() AT TIME ZONE 'utc'
@@ -87,6 +104,7 @@ FROM du u CROSS JOIN pool p
 WHERE random() < 0.002;
 
 -- 3. 커뮤니티 레시피. 5%는 최근 7일(둘러보기), 1% 숨김, 2% 삭제.
+WITH inserted AS (
 INSERT INTO recipe (author_id, source, title, difficulty, cook_time_minutes, servings, like_count, status,
                     created_at, updated_at)
 SELECT u.id, 'COMMUNITY',
@@ -102,7 +120,10 @@ FROM (SELECT g, floor(random() * :users)::int AS un, random() AS r,
              (now() AT TIME ZONE 'utc') - CASE WHEN random() < 0.05 THEN random() * interval '7 days'
                                                ELSE interval '7 days' + random() * interval '358 days' END AS t
       FROM generate_series(1, :recipes) g) s
-JOIN du u ON u.n = s.un;
+JOIN du u ON u.n = s.un
+RETURNING id
+)
+INSERT INTO load_test_dummy_recipe SELECT id FROM inserted;
 
 -- 4. AI 생성 레시피(캐시 히트 시나리오). 재료 집합마다 1~3개, ingredient_set_hash는 IngredientSetHash.of와 같은 방식
 --    (중복 제거·정렬한 재료 id를 ','로 이은 문자열의 SHA-256 hex)로 만든다.
@@ -117,20 +138,24 @@ FROM (SELECT s, ids, encode(sha256(convert_to(array_to_string(ids, ','), 'UTF8')
             FROM generate_series(1, :ai_sets) s) x) y
 ORDER BY hash, s;
 
+WITH inserted AS (
 INSERT INTO recipe (source, ingredient_set_hash, title, difficulty, cook_time_minutes, servings, like_count,
                     status, created_at, updated_at)
 SELECT 'AI_GENERATED', x.hash, format('[더미] AI 추천 레시피 %s-%s', x.s, x.k),
        (ARRAY['EASY','NORMAL','HARD'])[1 + floor(random() * 3)::int],
        5 + floor(random() * 56)::int, 1 + floor(random() * 4)::int, 0, 'PUBLISHED', x.t, x.t
 FROM (SELECT a.hash, a.s, k, (now() AT TIME ZONE 'utc') - random() * interval '90 days' AS t
-      FROM ai_set a CROSS JOIN LATERAL generate_series(1, 1 + a.s % 3) k) x;
+      FROM ai_set a CROSS JOIN LATERAL generate_series(1, 1 + a.s % 3) k) x
+RETURNING id
+)
+INSERT INTO load_test_dummy_recipe SELECT id FROM inserted;
 
 -- 더미 레시피 전체. 레시피별 최상위 댓글 수도 random()^2로 뽑는다(평균 2).
 CREATE TEMP TABLE dr ON COMMIT DROP AS
-SELECT id, source, difficulty, ingredient_set_hash, created_at,
-       row_number() OVER (ORDER BY id) - 1 AS n,
+SELECT r.id, source, difficulty, ingredient_set_hash, created_at,
+       row_number() OVER (ORDER BY r.id) - 1 AS n,
        floor(power(random(), 2) * 6)::int AS comment_n
-FROM recipe WHERE title LIKE '[더미] %';
+FROM recipe r JOIN load_test_dummy_recipe d ON d.id = r.id;
 CREATE INDEX ON dr (n);
 ANALYZE dr;
 
@@ -229,11 +254,13 @@ JOIN du u ON u.n = x.un
 WHERE p.parent_id IS NULL AND x.pick < 0.25;
 
 -- 8. like_count를 recipe_like 행 수와 맞춘다. 앱의 Redis 증감분(recipe:like:delta)이 남아 있으면 그만큼 어긋나므로 앱을 끄고 실행한다.
-UPDATE recipe r SET like_count = c.cnt
-FROM (SELECT recipe_id, count(*) AS cnt FROM recipe_like GROUP BY recipe_id) c
-WHERE c.recipe_id = r.id AND r.like_count <> c.cnt;
-UPDATE recipe r SET like_count = 0
-WHERE r.like_count <> 0 AND NOT EXISTS (SELECT 1 FROM recipe_like l WHERE l.recipe_id = r.id);
+INSERT INTO affected_recipe_likes SELECT id FROM dr;
+UPDATE recipe r SET like_count = counts.total
+FROM (SELECT a.recipe_id, count(l.recipe_id) AS total
+      FROM (SELECT DISTINCT recipe_id FROM affected_recipe_likes) a
+      LEFT JOIN recipe_like l ON l.recipe_id = a.recipe_id
+      GROUP BY a.recipe_id) counts
+WHERE counts.recipe_id = r.id AND r.like_count <> counts.total;
 
 -- 9. 자체 검증. 하나라도 어긋나면 예외로 전체를 롤백한다.
 DO $$
@@ -241,11 +268,12 @@ DECLARE
     bad bigint;
 BEGIN
     SELECT count(*) INTO bad FROM recipe r
-    WHERE r.like_count <> (SELECT count(*) FROM recipe_like l WHERE l.recipe_id = r.id);
+    WHERE r.id IN (SELECT recipe_id FROM affected_recipe_likes)
+      AND r.like_count <> (SELECT count(*) FROM recipe_like l WHERE l.recipe_id = r.id);
     IF bad > 0 THEN RAISE EXCEPTION 'like_count 불일치 레시피 %건', bad; END IF;
 
     SELECT count(*) INTO bad FROM recipe r
-    WHERE r.title LIKE '[더미] %'
+    WHERE r.id IN (SELECT id FROM load_test_dummy_recipe)
       AND (NOT EXISTS (SELECT 1 FROM recipe_ingredient i WHERE i.recipe_id = r.id)
            OR NOT EXISTS (SELECT 1 FROM recipe_step s WHERE s.recipe_id = r.id)
            OR NOT EXISTS (SELECT 1 FROM recipe_tag t WHERE t.recipe_id = r.id));
@@ -261,7 +289,7 @@ BEGIN
     IF bad > 0 THEN RAISE EXCEPTION '재료·단계 순서가 0부터 이어지지 않는 레시피 %건', bad; END IF;
 
     SELECT count(*) INTO bad FROM recipe r
-    WHERE r.title LIKE '[더미] %' AND r.source = 'AI_GENERATED'
+    WHERE r.id IN (SELECT id FROM load_test_dummy_recipe) AND r.source = 'AI_GENERATED'
       AND r.ingredient_set_hash <> (SELECT encode(sha256(convert_to(string_agg(i.ingredient_id::text, ',' ORDER BY i.ingredient_id), 'UTF8')), 'hex')
                                     FROM recipe_ingredient i WHERE i.recipe_id = r.id);
     IF bad > 0 THEN RAISE EXCEPTION 'ingredient_set_hash가 재료와 맞지 않는 AI 레시피 %건', bad; END IF;
@@ -275,13 +303,13 @@ COMMIT;
 ANALYZE;
 
 -- 10. 결과 요약
-SELECT 'users' AS what, count(*) AS cnt FROM users WHERE email LIKE '%@dummy.example.com'
-UNION ALL SELECT 'recipe(COMMUNITY)', count(*) FROM recipe WHERE title LIKE '[더미] %' AND source = 'COMMUNITY'
-UNION ALL SELECT 'recipe(AI_GENERATED)', count(*) FROM recipe WHERE title LIKE '[더미] %' AND source = 'AI_GENERATED'
+SELECT 'users' AS what, count(*) AS cnt FROM load_test_dummy_user
+UNION ALL SELECT 'recipe(COMMUNITY)', count(*) FROM recipe WHERE id IN (SELECT id FROM load_test_dummy_recipe) AND source = 'COMMUNITY'
+UNION ALL SELECT 'recipe(AI_GENERATED)', count(*) FROM recipe WHERE id IN (SELECT id FROM load_test_dummy_recipe) AND source = 'AI_GENERATED'
 UNION ALL SELECT 'recipe(최근 7일 PUBLISHED)', count(*) FROM recipe
-          WHERE title LIKE '[더미] %' AND status = 'PUBLISHED'
+          WHERE id IN (SELECT id FROM load_test_dummy_recipe) AND status = 'PUBLISHED'
             AND created_at >= (now() AT TIME ZONE 'utc') - interval '7 days'
-UNION ALL SELECT 'ai ingredient_set_hash', count(DISTINCT ingredient_set_hash) FROM recipe WHERE title LIKE '[더미] %'
+UNION ALL SELECT 'ai ingredient_set_hash', count(DISTINCT ingredient_set_hash) FROM recipe WHERE id IN (SELECT id FROM load_test_dummy_recipe)
 UNION ALL SELECT 'recipe_ingredient', count(*) FROM recipe_ingredient
 UNION ALL SELECT 'recipe_step', count(*) FROM recipe_step
 UNION ALL SELECT 'recipe_tag', count(*) FROM recipe_tag

@@ -15,8 +15,8 @@ PGPASSWORD=whattocook psql -h localhost -p 5432 -U whattocook -d whattocook \
 
 - 규모 조절: `-v users=10000 -v recipes=100000 -v ai_sets=2000` (기본값)
 - 다시 실행하면 이전 더미 데이터를 지우고 같은 시드(`setseed`)로 다시 만든다. 실제 사용자·시드 레시피는 건드리지 않는다.
-  - 더미 사용자: 이메일이 `@dummy.example.com`으로 끝난다. 이 사용자가 쓴 레시피·댓글·좋아요·저장·신고도 함께 지운다.
-  - 더미 레시피: 제목이 `[더미] `로 시작한다.
+  - 스크립트가 생성한 사용자·레시피 ID를 추적 테이블에 기록한다. 추적된 더미 사용자의 테스트 활동도 함께 정리한다.
+  - 이전 버전으로 만든 데이터는 생성 ID 기록이 없다. 그 데이터가 있는 환경에서는 새 테스트 DB를 사용한다. 이메일이나 제목만 보고 기존 행을 삭제하지 않는다.
 - 한 트랜잭션으로 돈다. 끝의 자체 검증(like_count 일치, 재료·단계·태그 존재, 순서 컬럼 0부터 연속, AI 해시 일치, 대댓글 1단계)이 실패하면 전체를 롤백한다.
 - `recipe.like_count`를 `recipe_like` 행 수로 다시 맞추므로 앱을 끄고 실행한다. 앱이 켜져 있으면 Redis의 반영 전 증감분(`recipe:like:delta`)만큼 어긋날 수 있다.
 - 마지막에 표 이름별 건수를 출력한다(더미 외 시드 레시피의 행도 포함).
@@ -50,7 +50,8 @@ SELECT r.ingredient_set_hash, json_agg(DISTINCT i.name) AS ingredients
 FROM recipe r
 JOIN recipe_ingredient ri ON ri.recipe_id = r.id
 JOIN ingredient i ON i.id = ri.ingredient_id
-WHERE r.title LIKE '[더미] AI%'
+JOIN load_test_dummy_recipe d ON d.id = r.id
+WHERE r.source = 'AI_GENERATED'
 GROUP BY r.ingredient_set_hash;
 ```
 
