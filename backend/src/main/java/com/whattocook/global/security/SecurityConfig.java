@@ -70,6 +70,7 @@ public class SecurityConfig {
                     if (demo) {
                         auth.requestMatchers(HttpMethod.POST, "/api/auth/demo/login", "/api/auth/demo/refresh").permitAll()
                                 .requestMatchers(DEMO_AUTH_PATH).authenticated()
+                                .requestMatchers(HttpMethod.PUT, "/api/uploads/demo/{ticket}").permitAll()
                                 .requestMatchers("/api/auth/**").denyAll()
                                 .requestMatchers(HttpMethod.GET, ACCOUNT_PATHS).authenticated()
                                 .requestMatchers(HttpMethod.HEAD, ACCOUNT_PATHS).authenticated()

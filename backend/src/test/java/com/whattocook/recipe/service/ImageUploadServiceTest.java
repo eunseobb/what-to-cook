@@ -26,7 +26,9 @@ class ImageUploadServiceTest {
             "test-bucket", "test-access-key", "test-secret-key", "https://cdn.example.com",
             Duration.ofMinutes(5), DataSize.ofMegabytes(5));
     private final S3Presigner presigner = new S3Config().s3Presigner(properties);
-    private final ImageUploadService service = new ImageUploadService(presigner, properties);
+    private final ImageUploadService service = new ImageUploadService(presigner, properties,
+            new org.springframework.beans.factory.support.StaticListableBeanFactory()
+                    .getBeanProvider(com.whattocook.user.demo.DemoImageUploadService.class));
 
     @AfterEach
     void tearDown() {
