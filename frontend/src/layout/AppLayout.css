@@ -108,3 +108,13 @@
     color: var(--color-primary);
   }
 }
+
+.app-header--demo-login .app-header__inner {
+  align-items: center;
+  line-height: normal;
+  max-width: 1232px;
+}
+
+.app-header--demo-login .app-header__link--end {
+  margin-left: auto;
+}

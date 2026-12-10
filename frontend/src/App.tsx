@@ -1,4 +1,6 @@
-import { BrowserRouter, Route, Routes } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { DEMO_MODE } from './api/client'
+import { DemoLoginPage } from './components/auth/DemoLoginPage.tsx'
 import { LoginPage } from './components/auth/LoginPage.tsx'
 import { OAuthCallbackPage } from './components/auth/OAuthCallbackPage.tsx'
 import { SignupPage } from './components/auth/SignupPage.tsx'
@@ -31,12 +33,14 @@ export default function App() {
           </Route>
         </Route>
         {/* 모바일에서 하단 탭바 없는 전체 화면 */}
+        <Route element={<AppLayout hideTabBar demoLogin={DEMO_MODE} />}>
+          <Route path="login" element={DEMO_MODE ? <DemoLoginPage /> : <LoginPage />} />
+          <Route path="signup" element={DEMO_MODE ? <Navigate to="/login" replace /> : <SignupPage />} />
+          <Route path="oauth/callback/:provider" element={DEMO_MODE ? <Navigate to="/login" replace /> : <OAuthCallbackPage />} />
+        </Route>
         <Route element={<AppLayout hideTabBar />}>
-          <Route path="login" element={<LoginPage />} />
-          <Route path="signup" element={<SignupPage />} />
-          <Route path="oauth/callback/:provider" element={<OAuthCallbackPage />} />
           <Route element={<RequireAuth />}>
-            <Route path="onboarding" element={<OnboardingPage />} />
+            <Route path="onboarding" element={DEMO_MODE ? <Navigate to="/mypage" replace /> : <OnboardingPage />} />
             <Route path="recipes/new" element={<RecipeEditorRoute />} />
             <Route path="recipes/:recipeId/edit" element={<RecipeEditorRoute />} />
           </Route>
