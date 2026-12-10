@@ -2,7 +2,7 @@
 import http from 'k6/http';
 import { check } from 'k6';
 import { SharedArray } from 'k6/data';
-import { markMainStart, markMainEnd, BASE_URL, options as base, pick, summary } from './lib.js';
+import { markMainStart, BASE_URL, options as base, pick, summary } from './lib.js';
 
 const recipeIds = new SharedArray('recipeIds', () => JSON.parse(open('./data/recipe-ids.json')));
 
@@ -14,5 +14,4 @@ export default function () {
   check(res, { 'status 200': (r) => r.status === 200 });
 }
 
-export const teardown = markMainEnd;
 export const handleSummary = summary;

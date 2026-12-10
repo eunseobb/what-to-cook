@@ -2,7 +2,7 @@
 // 30%는 첫 페이지의 nextCursor로 다음 페이지까지 본다. 비로그인.
 import http from 'k6/http';
 import { check } from 'k6';
-import { markMainStart, markMainEnd, BASE_URL, options as base, summary } from './lib.js';
+import { markMainStart, BASE_URL, options as base, summary } from './lib.js';
 
 export const options = base(['popular-all', 'popular-all-page2', 'popular-7d', 'popular-7d-page2']);
 
@@ -20,5 +20,4 @@ export default function () {
   }
 }
 
-export const teardown = markMainEnd;
 export const handleSummary = summary;

@@ -7,7 +7,7 @@ import http from 'k6/http';
 import { check, sleep } from 'k6';
 import { SharedArray } from 'k6/data';
 import { Counter, Trend } from 'k6/metrics';
-import { markMainStart, markMainEnd, BASE_URL, auth, login, options as base, pick, sample, summary } from './lib.js';
+import { markMainStart, BASE_URL, auth, login, options as base, pick, sample, summary } from './lib.js';
 
 const MODE = __ENV.MODE || 'hit';
 const hitSets = new SharedArray('hitSets', () => JSON.parse(open('./data/ai-hit-sets.json')));
@@ -82,7 +82,6 @@ function errorCode(res) {
   }
 }
 
-export const teardown = markMainEnd;
 export function handleSummary(data) {
   const count = (name) => data.metrics[name]?.values.count ?? 0;
   const incomplete = count('ai_accepted') - count('ai_settled');

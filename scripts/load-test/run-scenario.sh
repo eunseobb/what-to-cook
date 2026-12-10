@@ -32,4 +32,7 @@ if [[ ! "$START" =~ ^[0-9]+$ || ! "$END" =~ ^[0-9]+$ || "$START" -ge "$END" ]]; 
   echo 'k6 부하 구간을 확인할 수 없습니다.' | tee "$METRICS" >&2
   exit 1
 fi
-"$DIR/sample-metrics.sh" "$CSV" --summarize "$START" "$END" | tee "$METRICS"
+{
+  printf 'resource_window_start_ms=%s resource_window_end_ms=%s\n' "$START" "$END"
+  "$DIR/sample-metrics.sh" "$CSV" --summarize "$START" "$END"
+} | tee "$METRICS"

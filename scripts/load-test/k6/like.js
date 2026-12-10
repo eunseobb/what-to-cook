@@ -4,7 +4,7 @@
 import http from 'k6/http';
 import { check } from 'k6';
 import { SharedArray } from 'k6/data';
-import { markMainStart, markMainEnd, BASE_URL, auth, login, options as base, pick, summary } from './lib.js';
+import { markMainStart, BASE_URL, auth, login, options as base, pick, summary } from './lib.js';
 
 const recipeIds = new SharedArray('recipeIds', () => JSON.parse(open('./data/recipe-ids.json')));
 const HOT = recipeIds.slice(0, Number(__ENV.HOT || 5));
@@ -27,5 +27,4 @@ export default function (data) {
   check(unlike, { 'unlike 204': (r) => r.status === 204 });
 }
 
-export const teardown = markMainEnd;
 export const handleSummary = summary;

@@ -76,15 +76,26 @@ export function sample(arr, k) {
   return copy.slice(0, k);
 }
 
-// setup 완료 후 첫 반복에서 k6가 기록한 시나리오 시작 시각을 남긴다.
-export function markMainStart() {
-  if (__ENV.RESOURCE_WINDOW && exec.scenario.iterationInTest === 0) {
-    console.log(`WTC_MAIN_START=${exec.scenario.startTime}`);
+const millisecondsPerUnit = { h: 3_600_000, m: 60_000, s: 1_000, ms: 1, µs: 0.001, ns: 0.000001 };
+
+// k6가 검증하고 정규화한 단계 시간을 밀리초로 환산한다.
+function durationMs(duration) {
+  let total = 0;
+  for (const [, amount, unit] of duration.matchAll(/(\d+(?:\.\d+)?)(ms|µs|ns|h|m|s)/g)) {
+    total += Number(amount) * millisecondsPerUnit[unit];
   }
+  return total;
 }
 
-export function markMainEnd() {
-  if (__ENV.RESOURCE_WINDOW) console.log(`WTC_MAIN_END=${Date.now()}`);
+// 첫 반복에서 시나리오의 시작과 예정된 단계 종료 시각을 남긴다.
+export function markMainStart() {
+  if (__ENV.RESOURCE_WINDOW && exec.scenario.iterationInTest === 0) {
+    const start = exec.scenario.startTime;
+    const { stages } = exec.test.options.scenarios[exec.scenario.name];
+    const duration = stages.reduce((sum, stage) => sum + durationMs(stage.duration), 0);
+    console.log(`WTC_MAIN_START=${start}`);
+    console.log(`WTC_MAIN_END=${start + Math.floor(duration)}`);
+  }
 }
 
 // 시나리오 끝에 요약을 JSON으로도 남긴다 (리포트 작성용). RESULT=경로 를 주면 그 파일에 쓴다.
