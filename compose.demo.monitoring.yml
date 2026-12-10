@@ -24,7 +24,8 @@ services:
 
   grafana:
     image: grafana/grafana:12.1.1
-    networks: [demo-monitoring]
+    # Separate bridge lets Docker bind SSH-forwardable localhost without exposing scrape targets.
+    networks: [demo-monitoring, demo-monitoring-admin]
     ports:
       - "127.0.0.1:${DEMO_GRAFANA_PORT:-3000}:3000"
     environment:
@@ -61,6 +62,7 @@ services:
 networks:
   demo-monitoring:
     internal: true
+  demo-monitoring-admin:
 
 volumes:
   demo-prometheus-data:
