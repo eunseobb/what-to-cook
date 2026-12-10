@@ -2,10 +2,11 @@ import createClient from 'openapi-fetch'
 import type { paths } from './schema'
 
 // 쿠키에 의존하지 않는 토큰 방식. 앱(Capacitor) 웹뷰에서도 같은 방식으로 동작한다.
-const ACCESS_KEY = 'accessToken'
-const REFRESH_KEY = 'refreshToken'
+export const DEMO_MODE = import.meta.env.MODE === 'demo'
+const ACCESS_KEY = DEMO_MODE ? 'demoAccessToken' : 'accessToken'
+const REFRESH_KEY = DEMO_MODE ? 'demoRefreshToken' : 'refreshToken'
 // 로그인마다 새로 만들고 재발급(회전) 때는 유지한다. 같은 세션의 회전인지, 다른 계정의 새 로그인인지 구분한다.
-const SESSION_KEY = 'authSessionId'
+const SESSION_KEY = DEMO_MODE ? 'demoAuthSessionId' : 'authSessionId'
 
 export interface Tokens {
   accessToken: string
@@ -35,7 +36,7 @@ export const tokenStorage = {
 }
 
 // demo는 프론트 프록시를 통해 같은 origin의 API에만 요청한다.
-export const API_BASE_URL = import.meta.env.MODE === 'demo'
+export const API_BASE_URL = DEMO_MODE
   ? ''
   : import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'
 
@@ -52,23 +53,50 @@ function revoke(refreshToken: string) {
   }).catch(() => {})
 }
 
-/** 이 기기의 토큰을 바로 지우고, 서버 폐기는 기다리지 않는다. 진행 중인 재발급은 세션을 복원하지 못한다. */
-export function endSession() {
-  const refreshToken = tokenStorage.getRefresh()
-  tokenStorage.clear()
-  if (refreshToken) revoke(refreshToken)
+function postRefresh(refreshToken: string) {
+  const path = DEMO_MODE ? '/api/auth/demo/refresh' : '/api/auth/refresh'
+  return fetch(`${API_BASE_URL}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refreshToken }),
+  })
 }
 
-function refreshTokens(): Promise<boolean> {
-  refreshing ??= (async () => {
+async function revokeDemo(accessToken: string, refreshToken?: string) {
+  const post = (token: string) => fetch('/api/auth/demo/logout', {
+    method: 'POST',
+    keepalive: true,
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  const response = await post(accessToken)
+  if (response.status === 401 && refreshToken) {
+    const renewed = await postRefresh(refreshToken)
+    if (renewed.ok) await post((await renewed.json() as Tokens).accessToken)
+  }
+}
+
+/** 이 기기의 토큰을 바로 지우고, 서버 폐기는 기다리지 않는다. 진행 중인 재발급은 세션을 복원하지 못한다. */
+export function endSession() {
+  const accessToken = tokenStorage.get()
+  const refreshToken = tokenStorage.getRefresh()
+  tokenStorage.clear()
+  if (DEMO_MODE) {
+    if (accessToken) void revokeDemo(accessToken, refreshToken ?? undefined).catch(() => {})
+  } else if (refreshToken) {
+    revoke(refreshToken)
+  }
+}
+
+function refreshTokens(sentToken: string | null, sentSession: string | null): Promise<boolean> {
+  async function rotate() {
+    if (DEMO_MODE && tokenStorage.get() !== sentToken) {
+      return tokenStorage.getSession() === sentSession && tokenStorage.get() !== null
+    }
     const refreshToken = tokenStorage.getRefresh()
     if (!refreshToken) return false
     // 네트워크 오류와 5xx 등은 던진다. 일시적 장애로 로그아웃시키지 않기 위해서다.
-    const res = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken }),
-    })
+    const session = tokenStorage.getSession()
+    const res = await postRefresh(refreshToken)
     // 토큰은 탭끼리 공유하는 localStorage에 있다. 응답을 기다리는 사이 저장된 토큰이 바뀌었으면
     // (어느 탭에서든 로그아웃했거나, 다른 탭이 먼저 재발급·로그인했으면) 이 응답으로 세션을 덮어쓰지 않는다.
     const current = () => tokenStorage.getRefresh()
@@ -77,12 +105,22 @@ function refreshTokens(): Promise<boolean> {
     if (!res.ok) throw new Error(`토큰 재발급 실패: ${res.status}`)
     const tokens: Tokens = await res.json()
     if (current() !== refreshToken) {
-      revoke(tokens.refreshToken)
+      if (DEMO_MODE) {
+        if (tokenStorage.getSession() !== session) void revokeDemo(tokens.accessToken).catch(() => {})
+      } else {
+        revoke(tokens.refreshToken)
+      }
       return current() !== null
     }
     tokenStorage.rotate(tokens)
     return true
-  })().finally(() => {
+  }
+  async function rotateWithLock() {
+    return DEMO_MODE && navigator.locks
+      ? await navigator.locks.request('wtc-demo-refresh', rotate)
+      : await rotate()
+  }
+  refreshing ??= rotateWithLock().finally(() => {
     refreshing = null
   })
   return refreshing
@@ -94,26 +132,39 @@ function withToken(request: Request) {
   return request
 }
 
-export function loginPath(redirect = window.location.pathname + window.location.search) {
-  return `/login?redirect=${encodeURIComponent(redirect)}`
+export function loginPath(redirect = window.location.pathname + window.location.search, demoExpired = false) {
+  return `/login?redirect=${encodeURIComponent(redirect)}${demoExpired ? '&demoExpired=1' : ''}`
 }
 
 // Access 토큰이 만료돼 401이 오면 Refresh로 재발급하고 한 번 다시 보낸다. 재발급에 실패하면 로그인 화면으로 보낸다.
-export async function authFetch(request: Request): Promise<Response> {
+export function authFetch(request: Request): Promise<Response> {
+  return fetchWithSession(request, true)
+}
+
+export async function checkDemoSession(): Promise<Response> {
+  const session = tokenStorage.getSession()
+  const response = await fetchWithSession(new Request(new URL('/api/auth/demo/heartbeat', window.location.origin), {
+    method: 'POST',
+  }), false)
+  if (response.status === 401 && tokenStorage.getSession() === session) tokenStorage.clear()
+  return response
+}
+
+async function fetchWithSession(request: Request, redirectOnExpiry: boolean): Promise<Response> {
   const retry = request.clone()
   const sentToken = tokenStorage.get()
   const sentSession = tokenStorage.getSession()
   const res = await fetch(withToken(request))
   if (res.status !== 401 || !tokenStorage.getRefresh()) return res
   // 다른 요청이 이미 재발급했으면 Refresh 토큰을 다시 회전시키지 않고 새 토큰으로 재시도한다.
-  if (tokenStorage.get() !== sentToken || (await refreshTokens())) {
+  if (tokenStorage.get() !== sentToken || (await refreshTokens(sentToken, sentSession))) {
     // 그 사이 다른 계정으로 로그인했으면 이전 계정의 요청을 새 계정 토큰으로 보내지 않고, 새 로그인도 건드리지 않는다.
     return tokenStorage.getSession() === sentSession ? fetch(withToken(retry)) : res
   }
   // 그 사이 (어느 탭에서든) 로그아웃했으면 로그인 화면으로 보내지 않는다
-  if (!tokenStorage.getRefresh()) return res
+  if (!tokenStorage.getRefresh() || tokenStorage.getSession() !== sentSession) return res
   tokenStorage.clear()
-  window.location.assign(loginPath())
+  if (redirectOnExpiry) window.location.assign(loginPath(undefined, DEMO_MODE))
   return res
 }
 
