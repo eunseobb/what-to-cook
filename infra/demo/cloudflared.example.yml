@@ -1,0 +1,14 @@
+# Copy to a private location in the guest VM after configuring Cloudflare Access.
+tunnel: REPLACE_WITH_NAMED_TUNNEL_UUID
+credentials-file: /etc/cloudflared/REPLACE_WITH_NAMED_TUNNEL_UUID.json
+
+ingress:
+  - hostname: demo.example.invalid
+    service: http://127.0.0.1:8080
+    originRequest:
+      access:
+        required: true
+        teamName: REPLACE_WITH_ACCESS_TEAM_NAME
+        audTag:
+          - REPLACE_WITH_ACCESS_APPLICATION_AUD
+  - service: http_status:404
