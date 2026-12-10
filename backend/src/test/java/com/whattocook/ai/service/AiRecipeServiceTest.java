@@ -30,6 +30,7 @@ import com.whattocook.recipe.domain.RecipeIngredient;
 import com.whattocook.recipe.domain.RecipeSource;
 import com.whattocook.recipe.domain.RecipeStatus;
 import com.whattocook.recipe.repository.RecipeRepository;
+import com.whattocook.user.demo.DemoSessionService;
 import com.whattocook.user.domain.ExclusionType;
 import com.whattocook.user.domain.User;
 import com.whattocook.user.domain.UserExcludedIngredient;
@@ -41,6 +42,7 @@ import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.ObjectProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -70,6 +72,9 @@ class AiRecipeServiceTest {
 
     /** 제출된 작업을 바로 실행하지 않고 모아 두었다가 테스트에서 실행한다. */
     private final List<Runnable> submitted = new ArrayList<>();
+    @Mock
+    private ObjectProvider<DemoSessionService> demoSessions;
+
     private AiRecipeService service;
 
     private final User user = withId(new User("me@example.com", "hashed", "나"), 1L);
@@ -81,7 +86,7 @@ class AiRecipeServiceTest {
     @BeforeEach
     void setUp() {
         service = new AiRecipeService(normalizationService, recipeRepository, excludedIngredientRepository,
-                aiRecipeClient, draftValidator, jobStore, rateLimiter, submitted::add);
+                aiRecipeClient, draftValidator, jobStore, rateLimiter, submitted::add, demoSessions);
     }
 
     private void givenOwnedEgg() {
@@ -161,7 +166,7 @@ class AiRecipeServiceTest {
         service = new AiRecipeService(normalizationService, recipeRepository, excludedIngredientRepository,
                 aiRecipeClient, draftValidator, jobStore, rateLimiter, task -> {
             throw new RejectedExecutionException();
-        });
+        }, demoSessions);
         given(recipeRepository.findAllByIngredientSetHashAndSourceAndStatusOrderByIdAsc(any(), any(), any()))
                 .willReturn(List.of());
         given(rateLimiter.tryAcquire(1L)).willReturn(true);
