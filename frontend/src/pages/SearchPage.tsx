@@ -114,9 +114,12 @@ export function SearchPage() {
         <section className="search-page__results" aria-labelledby="search-results-title">
           <header className="search-page__section-header">
             <div>
-              <h2 id="search-results-title" className="search-page__section-title">
-                일치율 높은 순
-              </h2>
+              <div className="search-page__title-row">
+                <h2 id="search-results-title" className="search-page__section-title">
+                  추천 순
+                </h2>
+                <span className="search-page__section-note">내 선호도를 반영했어요</span>
+              </div>
               <p className="search-page__section-desc">기본 양념은 일치율 계산에서 빼요</p>
             </div>
           </header>
