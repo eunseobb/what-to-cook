@@ -7,6 +7,7 @@ import com.whattocook.ai.dto.AiRecommendationResponse;
 import com.whattocook.ai.service.AiRecipeJobStore.Job;
 import com.whattocook.global.error.BusinessException;
 import com.whattocook.global.error.ErrorCode;
+import com.whattocook.global.security.DemoSessionIdentity;
 import com.whattocook.ingredient.domain.Ingredient;
 import com.whattocook.ingredient.service.IngredientNormalizationService;
 import com.whattocook.recipe.domain.Recipe;
@@ -18,6 +19,7 @@ import com.whattocook.user.domain.ExclusionType;
 import com.whattocook.user.repository.UserExcludedIngredientRepository;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executor;
@@ -62,6 +64,7 @@ public class AiRecipeService {
     }
 
     public AiRecommendationResponse request(Long userId, List<String> inputs) {
+        UUID demoSessionId = DemoSessionIdentity.current();
         List<Ingredient> owned = normalizationService.normalize(inputs).matched();
         if (owned.isEmpty()) {
             throw new BusinessException(ErrorCode.AI_INGREDIENT_NOT_FOUND);
@@ -72,7 +75,7 @@ public class AiRecipeService {
                 hash, RecipeSource.AI_GENERATED, RecipeStatus.PUBLISHED);
         if (!reused.isEmpty()) {
             UUID jobId = jobStore.create(new Job(userId, AiRecipeJobStatus.COMPLETED,
-                    reused.stream().map(Recipe::getId).toList()));
+                    reused.stream().map(Recipe::getId).toList(), null, demoSessionId));
             return completed(jobId, userId, reused);
         }
 
@@ -80,18 +83,20 @@ public class AiRecipeService {
         if (!rateLimiter.tryAcquire(userId)) {
             throw new BusinessException(ErrorCode.AI_RATE_LIMITED);
         }
-        UUID jobId = jobStore.create(new Job(userId, AiRecipeJobStatus.PENDING, List.of()));
+        UUID jobId = jobStore.create(new Job(userId, AiRecipeJobStatus.PENDING, List.of(), null, demoSessionId));
         try {
-            executor.execute(() -> generate(jobId, userId, owned, hash));
+            executor.execute(() -> generate(jobId, userId, owned, hash, demoSessionId));
         } catch (RejectedExecutionException e) {
-            jobStore.save(jobId, Job.failed(userId, ErrorCode.TOO_MANY_REQUESTS));
+            jobStore.save(jobId, Job.failed(userId, ErrorCode.TOO_MANY_REQUESTS, demoSessionId));
             throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS);
         }
         return AiRecommendationResponse.pending(jobId);
     }
 
     public AiRecommendationResponse getJob(Long userId, UUID jobId) {
-        Job job = jobStore.find(jobId).filter(j -> j.userId().equals(userId))
+        UUID demoSessionId = DemoSessionIdentity.current();
+        Job job = jobStore.find(jobId).filter(j -> j.userId().equals(userId)
+                        && Objects.equals(j.demoSessionId(), demoSessionId))
                 .orElseThrow(() -> new BusinessException(ErrorCode.AI_JOB_NOT_FOUND));
         if (job.status() == AiRecipeJobStatus.PENDING) {
             return AiRecommendationResponse.pending(jobId);
@@ -108,19 +113,19 @@ public class AiRecipeService {
      * 전용 스레드 풀에서 실행한다. 실패해도 예외를 밖으로 던지지 않고 작업을 원인 코드와 함께 FAILED로 남긴다.
      * shortcut: 같은 재료 집합을 동시에 요청하면 둘 다 생성해 같은 해시 레시피가 늘어난다, 비용이 문제되면 해시 단위 Redis 락으로 합친다.
      */
-    void generate(UUID jobId, Long userId, List<Ingredient> owned, String hash) {
+    void generate(UUID jobId, Long userId, List<Ingredient> owned, String hash, UUID demoSessionId) {
         try {
             List<AiRecipeDraft> drafts = aiRecipeClient.generate(owned.stream().map(Ingredient::getName).toList());
             List<Recipe> recipes = draftValidator.toRecipes(drafts, owned.stream().map(Ingredient::getId).toList(), hash);
             List<Long> ids = recipeRepository.saveAll(recipes).stream().map(Recipe::getId).toList();
-            jobStore.save(jobId, ids.isEmpty() ? Job.failed(userId, ErrorCode.AI_GENERATION_FAILED)
-                    : new Job(userId, AiRecipeJobStatus.COMPLETED, ids));
+            jobStore.save(jobId, ids.isEmpty() ? Job.failed(userId, ErrorCode.AI_GENERATION_FAILED, demoSessionId)
+                    : new Job(userId, AiRecipeJobStatus.COMPLETED, ids, null, demoSessionId));
         } catch (BusinessException e) {
             log.warn("AI 레시피 생성 실패: jobId={}, code={}", jobId, e.getErrorCode().getCode(), e);
-            jobStore.save(jobId, Job.failed(userId, e.getErrorCode()));
+            jobStore.save(jobId, Job.failed(userId, e.getErrorCode(), demoSessionId));
         } catch (RuntimeException e) {
             log.warn("AI 레시피 생성 실패: jobId={}", jobId, e);
-            jobStore.save(jobId, Job.failed(userId, ErrorCode.AI_GENERATION_FAILED));
+            jobStore.save(jobId, Job.failed(userId, ErrorCode.AI_GENERATION_FAILED, demoSessionId));
         }
     }
 
