@@ -3,6 +3,7 @@ package com.whattocook.recommendation.event;
 import com.whattocook.recommendation.repository.TasteWeightRepository;
 import com.whattocook.recommendation.service.RecommendationProperties;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -14,6 +15,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * shortcut: 이벤트는 메모리에만 있어 서버가 내려가거나 풀이 넘치면 일부 신호가 사라진다, 유실이 문제가 되면 메시지 큐로 바꾼다.
  */
 @Component
+@Profile("!demo")
 @RequiredArgsConstructor
 public class TasteSignalListener {
 
@@ -24,7 +26,11 @@ public class TasteSignalListener {
     @TransactionalEventListener
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void on(TasteSignalEvent event) {
-        tasteWeightRepository.addWeight(event.userId(), event.recipeId(), event.signal().weight(),
+        persist(event, tasteWeightRepository, properties);
+    }
+
+    static void persist(TasteSignalEvent event, TasteWeightRepository repository, RecommendationProperties properties) {
+        repository.addWeight(event.userId(), event.recipeId(), event.signal().weight(),
                 properties.behaviorHalfLife().toSeconds());
     }
 }
