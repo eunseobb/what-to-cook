@@ -177,12 +177,18 @@ management:
   endpoint:
     health:
       show-details: always
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
 
 logging:
+  structured:
+    format:
+      console: ecs
   level:
     com.whattocook: debug
     org.hibernate.SQL: debug
-    org.hibernate.orm.jdbc.bind: trace
 
 ---
 # ============================================================
