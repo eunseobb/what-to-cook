@@ -7,15 +7,21 @@ import http from 'k6/http';
 import { check, sleep } from 'k6';
 import { SharedArray } from 'k6/data';
 import { Counter, Trend } from 'k6/metrics';
-import { BASE_URL, auth, login, options as base, pick, sample, summary } from './lib.js';
+import { markMainStart, markMainEnd, BASE_URL, auth, login, options as base, pick, sample, summary } from './lib.js';
 
 const MODE = __ENV.MODE || 'hit';
 const hitSets = new SharedArray('hitSets', () => JSON.parse(open('./data/ai-hit-sets.json')));
 const allIngredients = new SharedArray('all', () => JSON.parse(open('./data/all-ingredients.json')));
 const e2e = new Trend('ai_e2e_ms', true);
 const result = new Counter('ai_result');
+const accepted = new Counter('ai_accepted');
+const settled = new Counter('ai_settled');
+const POLL_LIMIT_MS = 120_000;
+const REQUEST_TIMEOUT_MS = 10_000;
+const grace = `${POLL_LIMIT_MS + REQUEST_TIMEOUT_MS + 1_000}ms`;
 
-export const options = base(['ai-hit', 'ai-miss', 'ai-poll'], { setupTimeout: '600s' });
+export const options = base(['ai-hit', 'ai-miss', 'ai-poll'], { setupTimeout: '600s' },
+  { gracefulStop: grace, gracefulRampDown: grace });
 // 결과별 개수를 요약에 띄운다.
 for (const o of ['reused', 'completed', 'failed_AI003', 'failed_AI004', 'failed_AI005', 'failed_C007',
   'http_429_C007', 'http_429_AI006', 'http_400_AI001', 'poll_timeout']) {
@@ -30,11 +36,12 @@ export function setup() {
 }
 
 export default function (data) {
+  markMainStart();
   const params = auth(pick(data.tokens));
   const ingredients = MODE === 'hit' ? pick(hitSets) : sample(allIngredients, 3 + Math.floor(Math.random() * 2));
   const started = Date.now();
   const res = http.post(`${BASE_URL}/api/recommendations/ai`, JSON.stringify({ ingredients }), {
-    ...params, tags: { name: `ai-${MODE}` }, responseCallback: http.expectedStatuses(200, 202),
+    ...params, timeout: REQUEST_TIMEOUT_MS, tags: { name: `ai-${MODE}` }, responseCallback: http.expectedStatuses(200, 202),
   });
   check(res, { 'ai 200/202': (r) => r.status === 200 || r.status === 202 });
   if (res.status === 200) {
@@ -46,13 +53,20 @@ export default function (data) {
     result.add(1, { outcome: `http_${res.status}_${errorCode(res)}` });
     return;
   }
+  accepted.add(1);
   const jobId = res.json('jobId');
-  for (let i = 0; i < 240; i++) {
+  const deadline = Date.now() + POLL_LIMIT_MS;
+  while (deadline - Date.now() > 500) {
     sleep(0.5);
-    const poll = http.get(`${BASE_URL}/api/recommendations/ai/${jobId}`, { ...params, tags: { name: 'ai-poll' } });
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
+    const poll = http.get(`${BASE_URL}/api/recommendations/ai/${jobId}`, {
+      ...params, timeout: Math.min(remaining, REQUEST_TIMEOUT_MS), tags: { name: 'ai-poll' },
+    });
     const status = poll.status === 200 ? poll.json('status') : `http_${poll.status}`;
     if (status === 'PENDING') continue;
     const outcome = status === 'FAILED' ? `failed_${poll.json('errorCode')}` : status.toLowerCase();
+    if (status === 'COMPLETED' || status === 'FAILED') settled.add(1);
     result.add(1, { outcome });
     e2e.add(Date.now() - started, { outcome });
     return;
@@ -68,4 +82,12 @@ function errorCode(res) {
   }
 }
 
-export const handleSummary = summary;
+export const teardown = markMainEnd;
+export function handleSummary(data) {
+  const count = (name) => data.metrics[name]?.values.count ?? 0;
+  const incomplete = count('ai_accepted') - count('ai_settled');
+  const details = { accepted: count('ai_accepted'), settled: count('ai_settled'), incomplete };
+  const output = summary({ ...data, ai_jobs: details });
+  output.stdout += `ai_jobs: accepted=${details.accepted} settled=${details.settled} incomplete=${details.incomplete}\n`;
+  return output;
+}

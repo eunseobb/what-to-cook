@@ -11,10 +11,10 @@ OUT=${1:?CSV 경로}
 APP_URL=${APP_URL:-http://localhost:18080}
 PG_CONTAINER=${PG_CONTAINER:-wtc-lt-postgres}
 REDIS_CONTAINER=${REDIS_CONTAINER:-wtc-lt-redis}
-APP_PID=$(pgrep -f 'what-to-cook-.*SNAPSHOT.jar' | head -1)
 
 summarize() {
-  awk -F, 'NR > 1 && $2 != "" {
+  awk -F, -v start="${1:-0}" -v end="${2:-0}" 'NR > 1 && $2 != "" &&
+      (end == 0 || ($1 * 1000 >= start && $11 * 1000 <= end)) {
       n++; act += $2; if ($2 > maxAct) maxAct = $2; if ($3 > maxPend) maxPend = $3; pool = $4
       if ($5 > maxPg) maxPg = $5; if (first == "") { h0 = $7; m0 = $8; first = 1 } h1 = $7; m1 = $8
       cpu += $9; if ($9 > maxCpu) maxCpu = $9; pgcpu += $10; if ($10 > maxPgCpu) maxPgCpu = $10 }
@@ -26,10 +26,20 @@ summarize() {
         (hits + misses > 0 ? sprintf("%.1f%%", 100 * hits / (hits + misses)) : "n/a"), cpu / n, maxCpu, pgcpu / n, maxPgCpu
     }' "$OUT"
 }
-trap 'summarize; exit 0' INT TERM
+if [[ ${2:-} == --summarize ]]; then
+  summarize "$3" "$4"
+  exit
+fi
+if [[ ${2:-} == --raw ]]; then
+  trap 'exit 0' INT TERM
+else
+  trap 'summarize; exit 0' INT TERM
+fi
+APP_PID=$(pgrep -f 'what-to-cook-.*SNAPSHOT.jar' | head -1)
 
-echo "ts,hikari_active,hikari_pending,hikari_max,pg_active,pg_total,redis_hits,redis_misses,app_cpu,pg_cpu" > "$OUT"
+echo "ts,hikari_active,hikari_pending,hikari_max,pg_active,pg_total,redis_hits,redis_misses,app_cpu,pg_cpu,end_ts" > "$OUT"
 while true; do
+  ts=$(date +%s)
   prom=$(curl -s "$APP_URL/actuator/prometheus")
   metric() { echo "$prom" | awk -v m="$1" 'index($0, m "{") == 1 { print int($NF); exit }'; }
   pg=$(docker exec "$PG_CONTAINER" psql -U whattocook -d whattocook -tAc \
@@ -37,6 +47,6 @@ while true; do
   redis=$(docker exec "$REDIS_CONTAINER" redis-cli INFO stats | tr -d '\r' | awk -F: '/^keyspace_hits/ { h = $2 } /^keyspace_misses/ { m = $2 } END { print h "," m }')
   app_cpu=$(ps -o %cpu= -p "$APP_PID" | tr -d ' ')
   pg_cpu=$(docker stats --no-stream --format '{{.CPUPerc}}' "$PG_CONTAINER" | tr -d '%')
-  echo "$(date +%H:%M:%S),$(metric hikaricp_connections_active),$(metric hikaricp_connections_pending),$(metric hikaricp_connections_max),$pg,$redis,$app_cpu,$pg_cpu" >> "$OUT"
+  echo "$ts,$(metric hikaricp_connections_active),$(metric hikaricp_connections_pending),$(metric hikaricp_connections_max),$pg,$redis,$app_cpu,$pg_cpu,$(($(date +%s) + 1))" >> "$OUT"
   sleep 1
 done

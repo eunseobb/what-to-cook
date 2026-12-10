@@ -2,7 +2,7 @@
 import http from 'k6/http';
 import { check } from 'k6';
 import { SharedArray } from 'k6/data';
-import { BASE_URL, auth, login, options as base, pick, sample, summary } from './lib.js';
+import { markMainStart, markMainEnd, BASE_URL, auth, login, options as base, pick, sample, summary } from './lib.js';
 
 const ingredients = new SharedArray('ingredients', () => JSON.parse(open('./data/ingredients.json')));
 
@@ -13,9 +13,11 @@ export function setup() {
 }
 
 export default function (data) {
+  markMainStart();
   const body = JSON.stringify({ ingredients: sample(ingredients, 3 + Math.floor(Math.random() * 3)) });
   const res = http.post(`${BASE_URL}/api/recommendations`, body, { ...auth(pick(data.tokens)), tags: { name: 'search' } });
   check(res, { 'status 200': (r) => r.status === 200 });
 }
 
+export const teardown = markMainEnd;
 export const handleSummary = summary;

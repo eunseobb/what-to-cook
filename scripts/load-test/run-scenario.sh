@@ -8,9 +8,28 @@ DIR=$(cd "$(dirname "$0")" && pwd)
 NAME=${1:?시나리오 이름}
 LABEL=${2:-$NAME}
 shift $(( $# >= 2 ? 2 : 1 ))
-mkdir -p "$DIR/results"
-"$DIR/sample-metrics.sh" "$DIR/results/$LABEL.csv" > "$DIR/results/$LABEL-metrics.txt" &
+RESULT_DIR="$DIR/results"
+mkdir -p "$RESULT_DIR"
+CSV="$RESULT_DIR/$LABEL.csv"
+METRICS="$RESULT_DIR/$LABEL-metrics.txt"
+CONSOLE=$(mktemp)
+"$DIR/sample-metrics.sh" "$CSV" --raw &
 SAMPLER=$!
-trap 'kill -TERM $SAMPLER 2>/dev/null; wait $SAMPLER; cat "$DIR/results/$LABEL-metrics.txt"' EXIT
+cleanup() {
+  kill -TERM "$SAMPLER" 2>/dev/null || true
+  wait "$SAMPLER" || true
+  rm -f "$CONSOLE"
+}
+trap cleanup EXIT
 cd "$DIR/k6"
-"${K6:-k6}" run --quiet -e RESULT="$DIR/results/$LABEL.json" "$@" "$NAME.js" | tee "$DIR/results/$LABEL.txt"
+"${K6:-k6}" run --quiet --console-output "$CONSOLE" -e RESOURCE_WINDOW=1 \
+  -e RESULT="$RESULT_DIR/$LABEL.json" "$@" "$NAME.js" | tee "$RESULT_DIR/$LABEL.txt"
+kill -TERM "$SAMPLER" 2>/dev/null || true
+wait "$SAMPLER" || true
+START=$(sed -nE 's/.*WTC_MAIN_START=([0-9]+).*/\1/p' "$CONSOLE")
+END=$(sed -nE 's/.*WTC_MAIN_END=([0-9]+).*/\1/p' "$CONSOLE")
+if [[ ! "$START" =~ ^[0-9]+$ || ! "$END" =~ ^[0-9]+$ || "$START" -ge "$END" ]]; then
+  echo 'k6 부하 구간을 확인할 수 없습니다.' | tee "$METRICS" >&2
+  exit 1
+fi
+"$DIR/sample-metrics.sh" "$CSV" --summarize "$START" "$END" | tee "$METRICS"

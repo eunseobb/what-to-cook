@@ -1,5 +1,6 @@
 // 시나리오 공통: 기본 주소, 부하 모양, 더미 사용자 로그인.
 import http from 'k6/http';
+import exec from 'k6/execution';
 
 export const BASE_URL = __ENV.BASE_URL || 'http://localhost:18080';
 const VUS = Number(__ENV.VUS || 50);
@@ -8,7 +9,7 @@ const DURATION = __ENV.DURATION || '60s';
 // 닫힌 모델: VU마다 쉬지 않고 요청한다(최대 처리량 측정). 앞 10초는 워밍업으로 램프업한다.
 // 지표는 {scenario:main}만 본다: setup의 로그인 요청(BCrypt라 느림)이 섞이지 않게 한다. 임계값은 요약에 띄우기 위한 것.
 // names: 요청 태그 name별로도 요약에 띄울 이름 목록.
-export function options(names = [], extra = {}) {
+export function options(names = [], extra = {}, grace = {}) {
   const thresholds = {
     'http_req_duration{scenario:main}': ['max>=0'],
     'http_req_failed{scenario:main}': ['rate>=0'],
@@ -26,6 +27,7 @@ export function options(names = [], extra = {}) {
         startVUs: 1,
         stages: [{ duration: '10s', target: VUS }, { duration: DURATION, target: VUS }],
         gracefulRampDown: '5s',
+        ...grace,
       },
     },
     summaryTrendStats: ['avg', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
@@ -72,6 +74,17 @@ export function sample(arr, k) {
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy.slice(0, k);
+}
+
+// setup 완료 후 첫 반복에서 k6가 기록한 시나리오 시작 시각을 남긴다.
+export function markMainStart() {
+  if (__ENV.RESOURCE_WINDOW && exec.scenario.iterationInTest === 0) {
+    console.log(`WTC_MAIN_START=${exec.scenario.startTime}`);
+  }
+}
+
+export function markMainEnd() {
+  if (__ENV.RESOURCE_WINDOW) console.log(`WTC_MAIN_END=${Date.now()}`);
 }
 
 // 시나리오 끝에 요약을 JSON으로도 남긴다 (리포트 작성용). RESULT=경로 를 주면 그 파일에 쓴다.

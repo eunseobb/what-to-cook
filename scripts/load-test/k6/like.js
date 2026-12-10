@@ -4,7 +4,7 @@
 import http from 'k6/http';
 import { check } from 'k6';
 import { SharedArray } from 'k6/data';
-import { BASE_URL, auth, login, options as base, pick, summary } from './lib.js';
+import { markMainStart, markMainEnd, BASE_URL, auth, login, options as base, pick, summary } from './lib.js';
 
 const recipeIds = new SharedArray('recipeIds', () => JSON.parse(open('./data/recipe-ids.json')));
 const HOT = recipeIds.slice(0, Number(__ENV.HOT || 5));
@@ -16,6 +16,7 @@ export function setup() {
 }
 
 export default function (data) {
+  markMainStart();
   const params = auth(data.tokens[(__VU - 1) % data.tokens.length]);
   const url = `${BASE_URL}/api/recipes/${pick(HOT)}/likes`;
   const like = http.post(url, null, {
@@ -26,4 +27,5 @@ export default function (data) {
   check(unlike, { 'unlike 204': (r) => r.status === 204 });
 }
 
+export const teardown = markMainEnd;
 export const handleSummary = summary;
