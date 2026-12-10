@@ -14,6 +14,7 @@ import com.whattocook.global.security.JwtProperties;
 import com.whattocook.global.security.JwtTokenProvider;
 import com.whattocook.global.security.JwtTokenProvider.AccessToken;
 import com.whattocook.user.dto.TokenResponse;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -65,6 +66,8 @@ class DemoLoginIntegrationTest {
     private static DemoLoginRequestGuard guard;
     private static Flyway demoFlyway;
     private static DriverManagerDataSource demoDataSource;
+    private SimpleMeterRegistry meterRegistry;
+    private DemoSessionMetrics metrics;
     private static final long FIRST_USER = 1;
     private static final List<Long> USER_IDS = LongStream.rangeClosed(1, 10).boxed().toList();
 
@@ -97,6 +100,8 @@ class DemoLoginIntegrationTest {
 
     @BeforeEach
     void resetRateLimit() {
+        meterRegistry = new SimpleMeterRegistry();
+        metrics = new DemoSessionMetrics(new DemoSessionRepository(JdbcClient.create(demoDataSource)), meterRegistry);
         redis.delete("demo:login:rate");
         jdbc.sql("TRUNCATE demo.demo_login_request").update();
         jdbc.sql("""
@@ -136,7 +141,7 @@ class DemoLoginIntegrationTest {
     void refusesLoginWithoutAllocatorAndPassesAllAccountsToTheConfiguredAllocator() {
         var beans = new StaticListableBeanFactory();
         var login = new DemoLoginService(JdbcClient.create(demoDataSource), guard,
-                beans.getBeanProvider(DemoLoginSessionAllocator.class));
+                beans.getBeanProvider(DemoLoginSessionAllocator.class), metrics);
         assertThatExceptionOfType(BusinessException.class).isThrownBy(() -> login.login(UUID.randomUUID()))
                 .satisfies(e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DEMO_LOGIN_UNAVAILABLE));
         assertThat(redis.hasKey("demo:login:rate")).isFalse();
@@ -149,7 +154,7 @@ class DemoLoginIntegrationTest {
         });
 
         var demoLogin = new DemoLoginService(JdbcClient.create(demoDataSource), guard,
-                beans.getBeanProvider(DemoLoginSessionAllocator.class));
+                beans.getBeanProvider(DemoLoginSessionAllocator.class), metrics);
         for (int i = 0; i < 4; i++) {
             assertThat(demoLogin.login(UUID.randomUUID())).isEqualTo(tokens);
         }
@@ -160,7 +165,7 @@ class DemoLoginIntegrationTest {
         var emptyBeans = new StaticListableBeanFactory();
         emptyBeans.addBean("allocator", (DemoLoginSessionAllocator) (requestId, candidates) -> Optional.empty());
         var occupied = new DemoLoginService(JdbcClient.create(demoDataSource), guard,
-                emptyBeans.getBeanProvider(DemoLoginSessionAllocator.class));
+                emptyBeans.getBeanProvider(DemoLoginSessionAllocator.class), metrics);
         assertThatExceptionOfType(BusinessException.class).isThrownBy(() -> occupied.login(UUID.randomUUID()))
                 .satisfies(e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DEMO_ACCOUNTS_IN_USE));
     }
@@ -171,7 +176,7 @@ class DemoLoginIntegrationTest {
         var beans = new StaticListableBeanFactory();
         beans.addBean("sessions", sessions);
         var login = new DemoLoginService(JdbcClient.create(demoDataSource), guard,
-                beans.getBeanProvider(DemoLoginSessionAllocator.class));
+                beans.getBeanProvider(DemoLoginSessionAllocator.class), metrics);
         var start = new CountDownLatch(1);
         var executor = Executors.newFixedThreadPool(11);
         List<Future<Optional<TokenResponse>>> attempts = new ArrayList<>();
@@ -201,6 +206,12 @@ class DemoLoginIntegrationTest {
                 }
             }
             assertThat(ids).containsExactlyInAnyOrderElementsOf(USER_IDS);
+            metrics.sample();
+            assertSlotCount("active", 10);
+            assertSlotCount("available", 0);
+            assertSlotCount("reset_pending", 0);
+            assertThat(meterRegistry.get("wtc.demo.allocation.failures").tag("reason", "full").counter().count())
+                    .isEqualTo(1);
             UUID used = seenRequest;
             assertThatExceptionOfType(BusinessException.class)
                     .isThrownBy(() -> sessions.allocate(used, USER_IDS))
@@ -227,7 +238,15 @@ class DemoLoginIntegrationTest {
         assertThat(sessions.allocate(UUID.randomUUID(), List.of(FIRST_USER))).isEmpty();
         assertThat(sessions.hasPendingReset()).isTrue();
 
+        metrics.sample();
+        assertSlotCount("reset_pending", 1);
+        assertThat(meterRegistry.get("wtc.demo.sessions.returned").counter().count()).isEqualTo(1);
+
         sessions.resetExpiredAccounts();
+        metrics.sample();
+        assertSlotCount("reset_pending", 0);
+        assertSlotCount("available", 10);
+        assertThat(meterRegistry.get("wtc.demo.resets").tag("result", "completed").counter().count()).isEqualTo(1);
         AccessToken current = claims(allocateFirst(sessions));
         assertThat(current.userId()).isEqualTo(old.userId());
         assertThat(current.demoSessionId()).isNotEqualTo(old.demoSessionId());
@@ -273,6 +292,8 @@ class DemoLoginIntegrationTest {
         DemoSessionService restarted = sessions(resetter);
         assertInvalidRefresh(restarted, issued);
         restarted.resetExpiredAccounts();
+        assertThat(meterRegistry.get("wtc.demo.sessions.expired").counter().count()).isEqualTo(1);
+        assertThat(meterRegistry.get("wtc.demo.resets").tag("result", "failed").counter().count()).isEqualTo(1);
         assertThat(restarted.allocate(UUID.randomUUID(), List.of(FIRST_USER))).isEmpty();
         assertThat(restarted.hasPendingReset()).isTrue();
 
@@ -400,14 +421,26 @@ class DemoLoginIntegrationTest {
                 .satisfies(e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DEMO_LOGIN_UNAVAILABLE));
     }
 
-    private static DemoSessionService sessions(DemoAccountResetter resetter) {
+    private DemoSessionService sessions(DemoAccountResetter resetter) {
         var beans = new StaticListableBeanFactory();
         if (resetter != null) {
             beans.addBean("resetter", resetter);
         }
         return new DemoSessionService(new DemoSessionRepository(JdbcClient.create(demoDataSource)),
                 new DemoSessionLease(redis), jwt(), beans.getBeanProvider(DemoAccountResetter.class),
-                new DataSourceTransactionManager(demoDataSource));
+                new DataSourceTransactionManager(demoDataSource), metrics);
+    }
+
+    private void assertSlotCount(String state, int count) {
+        assertThat(meterRegistry.get("wtc.demo.accounts").tag("state", state).gauge().value()).isEqualTo(count);
+        assertThat(meterRegistry.getMeters()).allSatisfy(meter -> {
+            assertThat(meter.getId().getName()).startsWith("wtc.demo.");
+            assertThat(meter.getId().getTags()).allSatisfy(tag -> {
+                assertThat(tag.getKey()).isIn("state", "reason", "result");
+                assertThat(tag.getValue()).isIn("active", "available", "reset_pending", "full", "duplicate",
+                        "rate_limited", "unavailable", "completed", "failed");
+            });
+        });
     }
 
     private static JwtTokenProvider jwt() {

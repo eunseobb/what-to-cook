@@ -38,14 +38,17 @@ public class DemoSessionService implements DemoLoginSessionAllocator {
     private final JwtTokenProvider jwt;
     private final ObjectProvider<DemoAccountResetter> resetters;
     private final TransactionTemplate transaction;
+    private final DemoSessionMetrics metrics;
 
     DemoSessionService(DemoSessionRepository accounts, DemoSessionLease lease, JwtTokenProvider jwt,
-                       ObjectProvider<DemoAccountResetter> resetters, PlatformTransactionManager manager) {
+                       ObjectProvider<DemoAccountResetter> resetters, PlatformTransactionManager manager,
+                       DemoSessionMetrics metrics) {
         this.accounts = accounts;
         this.lease = lease;
         this.jwt = jwt;
         this.resetters = resetters;
         this.transaction = new TransactionTemplate(manager);
+        this.metrics = metrics;
     }
 
     @Override
@@ -114,6 +117,7 @@ public class DemoSessionService implements DemoLoginSessionAllocator {
             }
             if (activity && !lease.touch(userId, sessionId, Duration.between(now, account.expiresAt()))) {
                 accounts.markResetPending(userId);
+                metrics.expired();
                 return false;
             }
             request.run();
@@ -129,6 +133,7 @@ public class DemoSessionService implements DemoLoginSessionAllocator {
                     .ifPresent(account -> {
                         lease.release(userId, sessionId);
                         accounts.markResetPending(userId);
+                        metrics.returned();
                     }));
         } catch (DataAccessException e) {
             throw new BusinessException(ErrorCode.DEMO_LOGIN_UNAVAILABLE);
@@ -145,14 +150,21 @@ public class DemoSessionService implements DemoLoginSessionAllocator {
             try {
                 transaction.executeWithoutResult(status -> accounts.tryLock(userId)
                         .ifPresent(account -> markExpired(account, Instant.now())));
+            } catch (RuntimeException e) {
+                log.warn("Demo account expiry check deferred after a dependency failure");
+                continue;
+            }
+            try {
                 transaction.executeWithoutResult(status -> accounts.tryLock(userId)
                         .filter(Account::resetPending)
                         .ifPresent(account -> {
                             resetter.reset(userId);
                             accounts.free(userId);
+                            metrics.resetCompleted();
                         }));
             } catch (RuntimeException e) {
                 // Never put account or session identifiers, Redis commands, or reset data into logs.
+                metrics.resetFailed();
                 log.warn("Demo account reset deferred after a dependency failure");
             }
         }
@@ -171,6 +183,7 @@ public class DemoSessionService implements DemoLoginSessionAllocator {
         }
         lease.release(account.userId(), account.sessionId());
         accounts.markResetPending(account.userId());
+        metrics.expired();
         return true;
     }
 

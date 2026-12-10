@@ -24,14 +24,14 @@ class DemoLoginService {
     private final JdbcClient jdbc;
     private final DemoLoginRequestGuard requestGuard;
     private final ObjectProvider<DemoLoginSessionAllocator> sessionAllocators;
+    private final DemoSessionMetrics metrics;
 
     TokenResponse login(UUID requestId) {
-        DemoLoginSessionAllocator allocator = sessionAllocators.getIfAvailable();
-        if (allocator == null) {
-            throw new BusinessException(ErrorCode.DEMO_LOGIN_UNAVAILABLE);
-        }
-
         try {
+            DemoLoginSessionAllocator allocator = sessionAllocators.getIfAvailable();
+            if (allocator == null) {
+                throw new BusinessException(ErrorCode.DEMO_LOGIN_UNAVAILABLE);
+            }
             requestGuard.check(requestId);
             List<Long> candidates = new ArrayList<>(jdbc.sql("SELECT user_id FROM demo_account ORDER BY slot")
                     .query(Long.class)
@@ -43,7 +43,11 @@ class DemoLoginService {
             return allocator.allocate(requestId, candidates)
                     .orElseThrow(() -> new BusinessException(allocator.hasPendingReset() ? ErrorCode.DEMO_ACCOUNTS_RESETTING
                             : ErrorCode.DEMO_ACCOUNTS_IN_USE));
+        } catch (BusinessException e) {
+            metrics.allocationFailed(e.getErrorCode());
+            throw e;
         } catch (DataAccessException e) {
+            metrics.allocationFailed(ErrorCode.DEMO_LOGIN_UNAVAILABLE);
             // A failed read or guard must not proceed to token issuance.
             throw new BusinessException(ErrorCode.DEMO_LOGIN_UNAVAILABLE);
         }

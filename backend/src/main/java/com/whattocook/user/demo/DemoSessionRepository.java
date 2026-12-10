@@ -76,6 +76,16 @@ class DemoSessionRepository {
                 .query(Long.class).list();
     }
 
+    SlotCounts countSlots() {
+        return jdbc.sql("""
+                SELECT COUNT(*) FILTER (WHERE session_id IS NOT NULL AND NOT reset_pending) AS active,
+                       COUNT(*) FILTER (WHERE session_id IS NULL) AS available,
+                       COUNT(*) FILTER (WHERE reset_pending) AS reset_pending
+                FROM demo_account
+                """).query((rs, row) -> new SlotCounts(rs.getLong("active"), rs.getLong("available"),
+                        rs.getLong("reset_pending"))).single();
+    }
+
     boolean hasPendingReset() {
         return jdbc.sql("SELECT EXISTS (SELECT 1 FROM demo_account WHERE reset_pending)")
                 .query(Boolean.class).single();
@@ -83,6 +93,9 @@ class DemoSessionRepository {
 
     void forgetRequest(UUID requestId) {
         jdbc.sql("DELETE FROM demo_login_request WHERE request_id = :id").param("id", requestId).update();
+    }
+
+    record SlotCounts(long active, long available, long resetPending) {
     }
 
     record Account(long userId, UUID sessionId, Instant expiresAt, boolean resetPending) {
