@@ -33,8 +33,7 @@ services:
       GF_USERS_ALLOW_SIGN_UP: "false"
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
-      - ./monitoring/grafana/demo-dashboards:/var/lib/grafana/dashboards/demo:ro
+      - ./monitoring/grafana/demo-dashboards:/var/lib/grafana/dashboards:ro
       - demo-grafana-data:/var/lib/grafana
     restart: unless-stopped
 
