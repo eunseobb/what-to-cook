@@ -44,6 +44,27 @@ cd backend && ./gradlew bootRun
 | http://localhost:8080/actuator/health | 헬스체크 |
 | http://localhost:8080/actuator/prometheus | 메트릭 |
 
+## 로컬 모니터링
+
+백엔드를 8080 포트로 실행한 상태에서 저장소 루트에서 아래 명령을 실행한다. 로컬 `bootRun`과 Compose의 `app` 프로파일 모두 호스트의 8080 포트를 사용한다.
+
+```bash
+docker compose --profile monitoring up -d prometheus grafana
+```
+
+- [Prometheus Targets](http://localhost:9090/targets)에서 `what-to-cook` 타깃이 `UP`인지 확인한다. Prometheus는 5초마다 백엔드의 `/actuator/prometheus`를 수집한다.
+- [Grafana 대시보드](http://localhost:3000/d/wtc-local-monitoring)에 기본 로컬 계정 `admin` / `admin`으로 로그인한다. Prometheus 데이터 소스와 대시보드는 자동 등록된다.
+- 대시보드는 API별 초당 요청 수와 p95/p99, 전체 API 5xx 비율, Hikari 커넥션 풀 사용·대기·최대 개수, 백엔드 프로세스 CPU를 표시한다. API 지표는 요청이 들어온 뒤 채워진다.
+- 로컬 백엔드는 콘솔에 ECS JSON을 한 줄씩 출력한다. Compose로 실행 중이면 `docker compose logs --no-log-prefix backend`에서 확인할 수 있다.
+
+[부하 테스트 1회차 PR #62](https://github.com/eunseobb/what-to-cook/pull/62)의 기존 인기 목록 시나리오로 수집을 검증할 수 있다. 해당 PR의 `scripts/load-test/k6/`를 사용할 수 있는 체크아웃에서 아래 명령을 실행한다. 이 시나리오는 더미 사용자 로그인이 필요 없다.
+
+```bash
+BASE_URL=http://localhost:8080 VUS=2 DURATION=20s k6 run scripts/load-test/k6/popular.js
+```
+
+대시보드에서 `GET /api/recipes` 처리량과 p95/p99가 표시되는지 확인한다. 이 짧은 실행은 지표 수집 확인용이다.
+
 ## 프론트엔드 로컬 실행
 
 **필요한 것**: Node.js 20 이상
