@@ -16,6 +16,10 @@ import org.springframework.stereotype.Component;
 class DemoSessionLease {
 
     static final Duration IDLE_TIMEOUT = Duration.ofMinutes(30);
+    private static final RedisScript<Long> CLAIM = RedisScript.of("""
+            if redis.call('SET', KEYS[1], ARGV[1], 'NX', 'EX', ARGV[2]) then return 1 end
+            return 0
+            """, Long.class);
     private static final RedisScript<Long> TOUCH = RedisScript.of("""
             if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
             return redis.call('PEXPIRE', KEYS[1], ARGV[2])
@@ -28,11 +32,7 @@ class DemoSessionLease {
     private final StringRedisTemplate redis;
 
     boolean claim(long userId, UUID sessionId) {
-        Boolean claimed = redis.opsForValue().setIfAbsent(key(userId), sessionId.toString(), IDLE_TIMEOUT);
-        if (claimed == null) {
-            throw new DataAccessResourceFailureException("Demo lease result unavailable");
-        }
-        return claimed;
+        return run(CLAIM, userId, sessionId.toString(), Long.toString(IDLE_TIMEOUT.toSeconds()));
     }
 
     boolean isOwner(long userId, UUID sessionId) {

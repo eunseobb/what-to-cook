@@ -13,4 +13,8 @@ public interface DemoLoginSessionAllocator {
      * another session. Return empty when all candidates are unavailable.
      */
     Optional<TokenResponse> allocate(UUID requestId, List<Long> randomizedUserIds);
+
+    default boolean hasPendingReset() {
+        return false;
+    }
 }

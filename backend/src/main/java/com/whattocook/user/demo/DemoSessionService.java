@@ -81,6 +81,7 @@ public class DemoSessionService implements DemoLoginSessionAllocator {
         });
     }
 
+    @Override
     public boolean hasPendingReset() {
         return accounts.hasPendingReset();
     }

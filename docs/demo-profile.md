@@ -14,3 +14,10 @@ Spring 서버는 `SPRING_PROFILES_ACTIVE=demo`와 `DEMO_ENABLED=true`를 함께 
 호스트와 자격 증명은 배포 시점에 주입한다. 운영 데이터를 가져오지 않고 저장소의 재료·레시피·가격 시드를 적재한다. Demo에서 일반 인증과 계정 정보 쓰기는 차단된다. Demo 인증 컨트롤러는 `@Profile("demo")`를 적용해야 한다.
 
 프론트를 `npm run build -- --mode demo` 또는 Docker 빌드 인자 `VITE_MODE=demo`로 빌드하면 같은 origin의 `/api`를 사용한다. 배포 프록시는 `/api`를 demo 백엔드에 연결하고 내부 관리 포트(8081)를 분리한다.
+
+## 테스트 세션
+
+- 로그인은 `POST /api/auth/demo/login`과 UUID 형식의 `Idempotency-Key`를 사용한다. 발급에 성공한 요청 키는 DB에 보관한다. 재요청은 계정을 추가로 점유하지 않으며, 로그인에 실패한 경우 새 시도에서 키를 재사용할 수 있다.
+- 일반 체험 API 호출은 유휴 만료(30분)를 연장한다. AI 결과 폴링, `POST /api/auth/demo/heartbeat` 및 `POST /api/auth/demo/refresh`는 점유를 확인하기만 한다. 어떤 요청도 최초 배정 후 2시간을 넘겨 연장하지 않는다. 로그아웃은 인증된 `POST /api/auth/demo/logout`을 사용한다.
+- 반환되거나 만료된 슬롯은 `DemoAccountResetter`가 정리를 성공할 때까지 격리한다. 정리 실패는 재시도하고, Redis에서 점유 키가 사라져도 PostgreSQL의 슬롯 기록을 바탕으로 정리한다. 초기화 구현을 부팅하지 않으면 테스트 로그인은 503을 반환한다.
+- 일반 체험 요청은 슬롯 DB 잠금을 커밋까지 유지한다. Demo 취향 이벤트는 같은 트랜잭션에서 반영한다. 비동기 AI 작업은 작업 생성 시점의 세션 ID로 결과 조회를 제한한다. 정규화된 재료 집합으로 만든 공용 AI 레시피는 기존 demo 전용 캐시 정책으로 재사용한다.

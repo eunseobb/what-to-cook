@@ -41,8 +41,7 @@ class DemoLoginService {
             }
             Collections.shuffle(candidates);
             return allocator.allocate(requestId, candidates)
-                    .orElseThrow(() -> new BusinessException(allocator instanceof DemoSessionService sessions
-                            && sessions.hasPendingReset() ? ErrorCode.DEMO_ACCOUNTS_RESETTING
+                    .orElseThrow(() -> new BusinessException(allocator.hasPendingReset() ? ErrorCode.DEMO_ACCOUNTS_RESETTING
                             : ErrorCode.DEMO_ACCOUNTS_IN_USE));
         } catch (DataAccessException e) {
             // A failed read or guard must not proceed to token issuance.
