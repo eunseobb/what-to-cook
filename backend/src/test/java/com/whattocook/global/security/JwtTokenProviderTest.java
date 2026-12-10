@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
 
 class JwtTokenProviderTest {
 
@@ -44,7 +45,21 @@ class JwtTokenProviderTest {
         assertThat(provider.parseUserId("")).isEmpty();
     }
 
+    @Test
+    @DisplayName("서명 키를 잘못 공유해도 demo와 일반 토큰은 교차 인증되지 않는다")
+    void rejectCrossEnvironmentTokens() {
+        MockEnvironment demoEnvironment = new MockEnvironment();
+        demoEnvironment.setActiveProfiles("demo");
+        JwtTokenProvider demo = new JwtTokenProvider(
+                new JwtProperties(SECRET, Duration.ofMinutes(30), Duration.ofDays(14)), demoEnvironment);
+
+        String demoToken = demo.createAccessToken(42L);
+        assertThat(demo.parseUserId(demoToken)).contains(42L);
+        assertThat(provider.parseUserId(demoToken)).isEmpty();
+        assertThat(demo.parseUserId(provider.createAccessToken(42L))).isEmpty();
+    }
+
     private static JwtTokenProvider providerWith(String secret, Duration accessValidity) {
-        return new JwtTokenProvider(new JwtProperties(secret, accessValidity, Duration.ofDays(14)));
+        return new JwtTokenProvider(new JwtProperties(secret, accessValidity, Duration.ofDays(14)), new MockEnvironment());
     }
 }

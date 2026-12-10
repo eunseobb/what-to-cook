@@ -5,6 +5,8 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -34,11 +36,14 @@ public class SecurityConfig {
             "/actuator/info",
             "/actuator/prometheus",   // prod에서는 내부 관리 포트(8081)로만 노출된다.
             "/error",
-            "/api/auth/**",
             "/api/ingredients/autocomplete"
     };
 
+    private static final String DEMO_AUTH_PATH = "/api/auth/demo/**";
+    private static final String[] ACCOUNT_PATHS = {"/api/users/me", "/api/users/me/**", "/api/me", "/api/me/**"};
+
     private final CorsProperties corsProperties;
+    private final Environment environment;
     private final RestAuthenticationEntryPoint authenticationEntryPoint;
     private final RestAccessDeniedHandler accessDeniedHandler;
     private final JwtTokenProvider jwtTokenProvider;
@@ -55,11 +60,23 @@ public class SecurityConfig {
                 .exceptionHandling(handler -> handler
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(PUBLIC_PATHS).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/recipes", "/api/recipes/*", "/api/recipes/*/comments", "/api/tags",
-                                "/api/ingredients").permitAll()
-                        .anyRequest().authenticated())
+                .authorizeHttpRequests(auth -> {
+                    if (environment.acceptsProfiles(Profiles.of("demo"))) {
+                        auth.requestMatchers(HttpMethod.POST, "/api/auth/demo/login", "/api/auth/demo/refresh").permitAll()
+                                .requestMatchers(DEMO_AUTH_PATH).authenticated()
+                                .requestMatchers("/api/auth/**").denyAll()
+                                .requestMatchers(HttpMethod.GET, ACCOUNT_PATHS).authenticated()
+                                .requestMatchers(HttpMethod.HEAD, ACCOUNT_PATHS).authenticated()
+                                .requestMatchers(ACCOUNT_PATHS).denyAll();
+                    } else {
+                        auth.requestMatchers(DEMO_AUTH_PATH).denyAll()
+                                .requestMatchers("/api/auth/**").permitAll();
+                    }
+                    auth.requestMatchers(PUBLIC_PATHS).permitAll()
+                            .requestMatchers(HttpMethod.GET, "/api/recipes", "/api/recipes/*", "/api/recipes/*/comments",
+                                    "/api/tags", "/api/ingredients").permitAll()
+                            .anyRequest().authenticated();
+                })
                 .addFilterBefore(new JwtAuthenticationFilter(jwtTokenProvider),
                         UsernamePasswordAuthenticationFilter.class);
         return http.build();
