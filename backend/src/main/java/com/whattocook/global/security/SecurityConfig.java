@@ -1,8 +1,11 @@
 package com.whattocook.global.security;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.whattocook.global.config.CorsProperties;
+import com.whattocook.user.demo.DemoSessionService;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -47,9 +50,12 @@ public class SecurityConfig {
     private final RestAuthenticationEntryPoint authenticationEntryPoint;
     private final RestAccessDeniedHandler accessDeniedHandler;
     private final JwtTokenProvider jwtTokenProvider;
+    private final ObjectProvider<DemoSessionService> demoSessions;
+    private final ObjectMapper objectMapper;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        boolean demo = environment.acceptsProfiles(Profiles.of("demo"));
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
@@ -61,7 +67,7 @@ public class SecurityConfig {
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
                 .authorizeHttpRequests(auth -> {
-                    if (environment.acceptsProfiles(Profiles.of("demo"))) {
+                    if (demo) {
                         auth.requestMatchers(HttpMethod.POST, "/api/auth/demo/login", "/api/auth/demo/refresh").permitAll()
                                 .requestMatchers(DEMO_AUTH_PATH).authenticated()
                                 .requestMatchers("/api/auth/**").denyAll()
@@ -77,7 +83,7 @@ public class SecurityConfig {
                                     "/api/tags", "/api/ingredients").permitAll()
                             .anyRequest().authenticated();
                 })
-                .addFilterBefore(new JwtAuthenticationFilter(jwtTokenProvider),
+                .addFilterBefore(new JwtAuthenticationFilter(jwtTokenProvider, demoSessions.getIfAvailable(), objectMapper, demo),
                         UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }

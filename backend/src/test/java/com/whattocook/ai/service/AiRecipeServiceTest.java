@@ -46,6 +46,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -140,16 +142,16 @@ class AiRecipeServiceTest {
     @DisplayName("LLM 호출이 실패하거나 검증을 통과한 레시피가 없으면 원인 코드와 함께 작업을 FAILED로 남긴다")
     void generateFails() {
         given(aiRecipeClient.generate(List.of("달걀"))).willThrow(new BusinessException(ErrorCode.AI_UNAVAILABLE));
-        service.generate(jobId, 1L, List.of(egg), hash);
+        service.generate(jobId, 1L, List.of(egg), hash, null);
         verify(jobStore).save(jobId, Job.failed(1L, ErrorCode.AI_UNAVAILABLE));
 
         willThrow(new IllegalStateException("boom")).given(aiRecipeClient).generate(List.of("달걀"));
-        service.generate(jobId, 1L, List.of(egg), hash);
+        service.generate(jobId, 1L, List.of(egg), hash, null);
 
         willReturn(List.of()).given(aiRecipeClient).generate(List.of("달걀"));
         given(draftValidator.toRecipes(List.of(), List.of(10L), hash)).willReturn(List.of());
         given(recipeRepository.saveAll(List.of())).willReturn(List.of());
-        service.generate(jobId, 1L, List.of(egg), hash);
+        service.generate(jobId, 1L, List.of(egg), hash, null);
         verify(jobStore, times(2)).save(jobId, Job.failed(1L, ErrorCode.AI_GENERATION_FAILED));
     }
 
@@ -224,6 +226,25 @@ class AiRecipeServiceTest {
             assertThat(r.errorCode()).isEqualTo("AI004");
             assertThat(r.recipes()).isNull();
         });
+    }
+
+    @Test
+    void nextDemoSessionCannotReadPriorSessionsJobEvenForTheSameAccount() {
+        UUID prior = UUID.randomUUID();
+        given(jobStore.find(jobId)).willReturn(Optional.of(
+                new Job(1L, AiRecipeJobStatus.PENDING, List.of(), null, prior)));
+        var auth = new UsernamePasswordAuthenticationToken(1L, null, List.of());
+        SecurityContextHolder.getContext().setAuthentication(auth);
+        try {
+            auth.setDetails(prior);
+            assertThat(service.getJob(1L, jobId)).isEqualTo(AiRecommendationResponse.pending(jobId));
+            auth.setDetails(UUID.randomUUID());
+            assertThatThrownBy(() -> service.getJob(1L, jobId))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.AI_JOB_NOT_FOUND);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     private static Ingredient ingredient(String name) {

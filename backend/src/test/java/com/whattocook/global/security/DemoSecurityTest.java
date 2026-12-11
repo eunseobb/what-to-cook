@@ -1,7 +1,12 @@
 package com.whattocook.global.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -10,16 +15,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.whattocook.global.config.CorsProperties;
 import com.whattocook.user.controller.AuthController;
+import com.whattocook.user.demo.DemoSessionService;
 import com.whattocook.user.service.AuthService;
 import com.whattocook.user.service.SocialAuthService;
 import jakarta.servlet.Filter;
 import java.time.Duration;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Bean;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Profile;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockServletContext;
@@ -32,6 +41,8 @@ import org.springframework.web.context.support.AnnotationConfigWebApplicationCon
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
 class DemoSecurityTest {
+
+    private static final UUID SESSION = UUID.randomUUID();
 
     @Test
     void demoBlocksStandardAuthAndAccountChangesEvenWithValidJwt() throws Exception {
@@ -49,6 +60,29 @@ class DemoSecurityTest {
                     .andExpect(status().isForbidden());
             mvc.perform(get("/api/users/me/onboarding").header(HttpHeaders.AUTHORIZATION, demoToken))
                     .andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    void demoRejectsUnleasedAndOldJwtAtTheFilter() throws Exception {
+        try (var context = context("demo")) {
+            MockMvc mvc = mvc(context);
+            JwtTokenProvider jwt = context.getBean(JwtTokenProvider.class);
+            for (String token : List.of(jwt.createAccessToken(1L), jwt.createDemoAccessToken(1L, UUID.randomUUID()))) {
+                mvc.perform(get("/api/users/me/onboarding").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                        .andExpect(status().isUnauthorized());
+            }
+        }
+    }
+
+    @Test
+    void demoFailsClosedWhenTheLeaseStoreIsUnavailable() throws Exception {
+        try (var context = context("demo")) {
+            DemoSessionService sessions = context.getBean(DemoSessionService.class);
+            doThrow(new DataAccessResourceFailureException("test Redis failure"))
+                    .when(sessions).withActiveSession(eq(1L), eq(SESSION), anyBoolean(), any());
+            mvc(context).perform(get("/api/users/me/onboarding").header(HttpHeaders.AUTHORIZATION, bearer(context)))
+                    .andExpect(status().isServiceUnavailable());
         }
     }
 
@@ -84,7 +118,9 @@ class DemoSecurityTest {
     }
 
     private static String bearer(AnnotationConfigWebApplicationContext context) {
-        return "Bearer " + context.getBean(JwtTokenProvider.class).createAccessToken(1L);
+        JwtTokenProvider jwt = context.getBean(JwtTokenProvider.class);
+        return "Bearer " + (List.of(context.getEnvironment().getActiveProfiles()).contains("demo")
+                ? jwt.createDemoAccessToken(1L, SESSION) : jwt.createAccessToken(1L));
     }
 
     @TestConfiguration
@@ -107,6 +143,17 @@ class DemoSecurityTest {
         @Bean
         ObjectMapper objectMapper() {
             return new ObjectMapper();
+        }
+
+        @Bean
+        @Profile("demo")
+        DemoSessionService demoSessionService() {
+            DemoSessionService sessions = mock(DemoSessionService.class);
+            when(sessions.withActiveSession(eq(1L), eq(SESSION), anyBoolean(), any())).thenAnswer(call -> {
+                call.getArgument(3, Runnable.class).run();
+                return true;
+            });
+            return sessions;
         }
 
         @Bean

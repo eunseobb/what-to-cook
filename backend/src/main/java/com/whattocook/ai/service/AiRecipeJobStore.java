@@ -55,14 +55,19 @@ public class AiRecipeJobStore {
      * @param recipeIds 완료 시 결과 레시피 id
      * @param errorCode 실패 시 원인. 그 밖에는 null
      */
-    public record Job(Long userId, AiRecipeJobStatus status, List<Long> recipeIds, ErrorCode errorCode) {
+    public record Job(Long userId, AiRecipeJobStatus status, List<Long> recipeIds, ErrorCode errorCode,
+                      UUID demoSessionId) {
 
         public Job(Long userId, AiRecipeJobStatus status, List<Long> recipeIds) {
-            this(userId, status, recipeIds, null);
+            this(userId, status, recipeIds, null, null);
         }
 
         public static Job failed(Long userId, ErrorCode errorCode) {
-            return new Job(userId, AiRecipeJobStatus.FAILED, List.of(), errorCode);
+            return failed(userId, errorCode, null);
+        }
+
+        public static Job failed(Long userId, ErrorCode errorCode, UUID demoSessionId) {
+            return new Job(userId, AiRecipeJobStatus.FAILED, List.of(), errorCode, demoSessionId);
         }
     }
 }

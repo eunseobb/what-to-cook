@@ -7,6 +7,7 @@ import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.Optional;
+import java.util.UUID;
 import javax.crypto.SecretKey;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Component;
 public class JwtTokenProvider {
 
     private static final String DEMO_CLAIM = "wtc_demo";
+    private static final String SESSION_CLAIM = "wtc_demo_session";
 
     private final SecretKey key;
     private final long accessTokenValidityMillis;
@@ -33,10 +35,22 @@ public class JwtTokenProvider {
     }
 
     public String createAccessToken(Long userId) {
+        return createAccessToken(userId, null);
+    }
+
+    public String createDemoAccessToken(long userId, UUID sessionId) {
+        if (!demo || sessionId == null) {
+            throw new IllegalArgumentException("A demo profile and session are required");
+        }
+        return createAccessToken(userId, sessionId);
+    }
+
+    private String createAccessToken(Long userId, UUID sessionId) {
         Date now = new Date();
         return Jwts.builder()
                 .subject(String.valueOf(userId))
                 .claim(DEMO_CLAIM, demo ? Boolean.TRUE : null)
+                .claim(SESSION_CLAIM, sessionId == null ? null : sessionId.toString())
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + accessTokenValidityMillis))
                 .signWith(key)
@@ -45,13 +59,25 @@ public class JwtTokenProvider {
 
     /** 서명·만료가 유효하면 userId를, 아니면 빈 값을 돌려준다. */
     public Optional<Long> parseUserId(String token) {
+        return parseAccessToken(token).map(AccessToken::userId);
+    }
+
+    public Optional<AccessToken> parseAccessToken(String token) {
         try {
             Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
             boolean environmentMatches = demo ? Boolean.TRUE.equals(claims.get(DEMO_CLAIM))
-                    : !claims.containsKey(DEMO_CLAIM);
-            return environmentMatches ? Optional.of(Long.valueOf(claims.getSubject())) : Optional.empty();
+                    : !claims.containsKey(DEMO_CLAIM) && !claims.containsKey(SESSION_CLAIM);
+            if (!environmentMatches) {
+                return Optional.empty();
+            }
+            String session = claims.get(SESSION_CLAIM, String.class);
+            return Optional.of(new AccessToken(Long.valueOf(claims.getSubject()),
+                    session == null ? null : UUID.fromString(session)));
         } catch (JwtException | IllegalArgumentException e) {
             return Optional.empty();
         }
+    }
+
+    public record AccessToken(long userId, UUID demoSessionId) {
     }
 }
