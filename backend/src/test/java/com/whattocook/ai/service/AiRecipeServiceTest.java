@@ -30,6 +30,7 @@ import com.whattocook.recipe.domain.RecipeIngredient;
 import com.whattocook.recipe.domain.RecipeSource;
 import com.whattocook.recipe.domain.RecipeStatus;
 import com.whattocook.recipe.repository.RecipeRepository;
+import com.whattocook.user.demo.DemoSessionService;
 import com.whattocook.user.domain.ExclusionType;
 import com.whattocook.user.domain.User;
 import com.whattocook.user.domain.UserExcludedIngredient;
@@ -41,6 +42,7 @@ import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.ObjectProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -70,6 +72,9 @@ class AiRecipeServiceTest {
 
     /** 제출된 작업을 바로 실행하지 않고 모아 두었다가 테스트에서 실행한다. */
     private final List<Runnable> submitted = new ArrayList<>();
+    @Mock
+    private ObjectProvider<DemoSessionService> demoSessions;
+
     private AiRecipeService service;
 
     private final User user = withId(new User("me@example.com", "hashed", "나"), 1L);
@@ -81,7 +86,7 @@ class AiRecipeServiceTest {
     @BeforeEach
     void setUp() {
         service = new AiRecipeService(normalizationService, recipeRepository, excludedIngredientRepository,
-                aiRecipeClient, draftValidator, jobStore, rateLimiter, submitted::add);
+                aiRecipeClient, draftValidator, jobStore, rateLimiter, submitted::add, demoSessions);
     }
 
     private void givenOwnedEgg() {
@@ -161,7 +166,7 @@ class AiRecipeServiceTest {
         service = new AiRecipeService(normalizationService, recipeRepository, excludedIngredientRepository,
                 aiRecipeClient, draftValidator, jobStore, rateLimiter, task -> {
             throw new RejectedExecutionException();
-        });
+        }, demoSessions);
         given(recipeRepository.findAllByIngredientSetHashAndSourceAndStatusOrderByIdAsc(any(), any(), any()))
                 .willReturn(List.of());
         given(rateLimiter.tryAcquire(1L)).willReturn(true);
@@ -226,6 +231,27 @@ class AiRecipeServiceTest {
             assertThat(r.errorCode()).isEqualTo("AI004");
             assertThat(r.recipes()).isNull();
         });
+    }
+
+    @Test
+    @DisplayName("DB 장애로 세션 확인 저장이 실패해도 demo 작업을 레시피 없이 FAILED로 남긴다")
+    void demoFailureIsRecordedWhenSessionCheckFails() {
+        UUID session = UUID.randomUUID();
+        DemoSessionService sessions = mock(DemoSessionService.class);
+        given(demoSessions.getIfAvailable()).willReturn(sessions);
+        willThrow(new org.springframework.dao.DataAccessResourceFailureException("db down"))
+                .given(sessions).withActiveSession(eq(1L), eq(session), eq(false), any());
+        given(aiRecipeClient.generate(List.of("달걀"))).willThrow(new BusinessException(ErrorCode.AI_UNAVAILABLE));
+
+        service.generate(jobId, 1L, List.of(egg), hash, session);
+        verify(jobStore).save(jobId, Job.failed(1L, ErrorCode.AI_UNAVAILABLE, session));
+
+        // 생성은 됐지만 저장 단계에서 DB가 죽은 경우도 같은 결과여야 한다.
+        willReturn(List.of()).given(aiRecipeClient).generate(List.of("달걀"));
+        given(draftValidator.toRecipes(List.of(), List.of(10L), hash)).willReturn(List.of());
+        service.generate(jobId, 1L, List.of(egg), hash, session);
+        verify(jobStore).save(jobId, Job.failed(1L, ErrorCode.AI_GENERATION_FAILED, session));
+        verify(recipeRepository, never()).saveAll(anyList());
     }
 
     @Test

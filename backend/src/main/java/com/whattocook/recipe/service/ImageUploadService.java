@@ -5,11 +5,13 @@ import com.whattocook.global.error.BusinessException;
 import com.whattocook.global.error.ErrorCode;
 import com.whattocook.recipe.dto.PresignedUrlRequest;
 import com.whattocook.recipe.dto.PresignedUrlResponse;
+import com.whattocook.user.demo.DemoImageUploadService;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
@@ -30,6 +32,7 @@ public class ImageUploadService {
 
     private final S3Presigner s3Presigner;
     private final StorageProperties storageProperties;
+    private final ObjectProvider<DemoImageUploadService> demoUploads;
 
     public PresignedUrlResponse issueRecipeImageUrl(Long userId, PresignedUrlRequest request) {
         String contentType = request.contentType().toLowerCase(Locale.ROOT);
@@ -49,6 +52,10 @@ public class ImageUploadService {
 
         // 객체 키는 서버가 만든다. 사용자 입력(파일 이름)은 경로에 넣지 않는다.
         String key = "recipes/%d/%s.%s".formatted(userId, UUID.randomUUID(), extension);
+        DemoImageUploadService demo = demoUploads.getIfAvailable();
+        if (demo != null) {
+            return demo.issue(userId, key, contentType, request.fileSize());
+        }
         // Content-Type과 Content-Length를 서명에 넣어, 다른 형식이나 신고와 다른 크기의 파일은 스토리지가 거부한다.
         PutObjectRequest putObject = PutObjectRequest.builder()
                 .bucket(storageProperties.bucket())

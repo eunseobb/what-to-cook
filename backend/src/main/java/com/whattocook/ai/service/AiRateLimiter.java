@@ -27,6 +27,10 @@ public class AiRateLimiter {
     private final StringRedisTemplate redisTemplate;
     private final AiRecipeProperties properties;
 
+    public void clear(long userId) {
+        redisTemplate.delete(KEY_PREFIX + userId);
+    }
+
     /** @return 한도 안이면 true. 호출할 때마다 한 번으로 센다. */
     public boolean tryAcquire(Long userId) {
         AiRecipeProperties.RateLimit limit = properties.rateLimit();

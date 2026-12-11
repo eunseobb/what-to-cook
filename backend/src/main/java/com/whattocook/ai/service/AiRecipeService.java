@@ -15,6 +15,7 @@ import com.whattocook.recipe.domain.RecipeSource;
 import com.whattocook.recipe.domain.RecipeStatus;
 import com.whattocook.recipe.dto.RecipeDetailResponse;
 import com.whattocook.recipe.repository.RecipeRepository;
+import com.whattocook.user.demo.DemoSessionService;
 import com.whattocook.user.domain.ExclusionType;
 import com.whattocook.user.repository.UserExcludedIngredientRepository;
 import java.util.Comparator;
@@ -26,6 +27,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,11 +50,13 @@ public class AiRecipeService {
     private final AiRecipeJobStore jobStore;
     private final AiRateLimiter rateLimiter;
     private final Executor executor;
+    private final ObjectProvider<DemoSessionService> demoSessions;
 
     public AiRecipeService(IngredientNormalizationService normalizationService, RecipeRepository recipeRepository,
                            UserExcludedIngredientRepository excludedIngredientRepository, AiRecipeClient aiRecipeClient,
                            AiRecipeDraftValidator draftValidator, AiRecipeJobStore jobStore, AiRateLimiter rateLimiter,
-                           @Qualifier(AiRecipeExecutorConfig.EXECUTOR) Executor executor) {
+                           @Qualifier(AiRecipeExecutorConfig.EXECUTOR) Executor executor,
+                           ObjectProvider<DemoSessionService> demoSessions) {
         this.normalizationService = normalizationService;
         this.recipeRepository = recipeRepository;
         this.excludedIngredientRepository = excludedIngredientRepository;
@@ -61,6 +65,7 @@ public class AiRecipeService {
         this.jobStore = jobStore;
         this.rateLimiter = rateLimiter;
         this.executor = executor;
+        this.demoSessions = demoSessions;
     }
 
     public AiRecommendationResponse request(Long userId, List<String> inputs) {
@@ -117,15 +122,43 @@ public class AiRecipeService {
         try {
             List<AiRecipeDraft> drafts = aiRecipeClient.generate(owned.stream().map(Ingredient::getName).toList());
             List<Recipe> recipes = draftValidator.toRecipes(drafts, owned.stream().map(Ingredient::getId).toList(), hash);
-            List<Long> ids = recipeRepository.saveAll(recipes).stream().map(Recipe::getId).toList();
-            jobStore.save(jobId, ids.isEmpty() ? Job.failed(userId, ErrorCode.AI_GENERATION_FAILED, demoSessionId)
-                    : new Job(userId, AiRecipeJobStatus.COMPLETED, ids, null, demoSessionId));
+            persistForSession(userId, demoSessionId, () -> {
+                List<Long> ids = recipeRepository.saveAll(recipes).stream().map(Recipe::getId).toList();
+                jobStore.save(jobId, ids.isEmpty() ? Job.failed(userId, ErrorCode.AI_GENERATION_FAILED, demoSessionId)
+                        : new Job(userId, AiRecipeJobStatus.COMPLETED, ids, null, demoSessionId));
+            });
         } catch (BusinessException e) {
-            log.warn("AI 레시피 생성 실패: jobId={}, code={}", jobId, e.getErrorCode().getCode(), e);
-            jobStore.save(jobId, Job.failed(userId, e.getErrorCode(), demoSessionId));
+            log.warn("AI 레시피 생성 실패: code={}", e.getErrorCode().getCode());
+            recordFailure(jobId, userId, e.getErrorCode(), demoSessionId);
         } catch (RuntimeException e) {
-            log.warn("AI 레시피 생성 실패: jobId={}", jobId, e);
-            jobStore.save(jobId, Job.failed(userId, ErrorCode.AI_GENERATION_FAILED, demoSessionId));
+            if (demoSessionId == null) {
+                log.warn("AI 레시피 생성 실패: jobId={}", jobId, e);
+            } else {
+                log.warn("Demo AI 레시피 생성 실패");
+            }
+            recordFailure(jobId, userId, ErrorCode.AI_GENERATION_FAILED, demoSessionId);
+        }
+    }
+
+    private void recordFailure(UUID jobId, Long userId, ErrorCode code, UUID demoSessionId) {
+        Job failed = Job.failed(userId, code, demoSessionId);
+        try {
+            persistForSession(userId, demoSessionId, () -> jobStore.save(jobId, failed));
+        } catch (RuntimeException e) {
+            // DB 장애로 세션 확인까지 실패해도 TTL까지 PENDING으로 두지 않는다. 레시피 없는 상태값이고 getJob이 세션 ID로 거른다.
+            log.warn("AI 작업 실패 기록 중 세션 확인 실패, 실패 상태만 저장");
+            jobStore.save(jobId, failed);
+        }
+    }
+
+    private void persistForSession(long userId, UUID demoSessionId, Runnable persist) {
+        if (demoSessionId == null) {
+            persist.run();
+            return;
+        }
+        DemoSessionService sessions = demoSessions.getIfAvailable();
+        if (sessions != null) {
+            sessions.withActiveSession(userId, demoSessionId, false, persist);
         }
     }
 
