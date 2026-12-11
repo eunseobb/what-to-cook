@@ -86,7 +86,8 @@ public class DemoSessionService implements DemoLoginSessionAllocator {
         });
         if (retried.get() && result.isEmpty()) {
             // Thrown after commit so an expiry found while resuming is kept. The key never takes a second account.
-            throw new BusinessException(ErrorCode.DEMO_LOGIN_IN_PROGRESS);
+            // A distinct code from the guard's A009 tells the client this key is spent and a new one is safe.
+            throw new BusinessException(ErrorCode.DEMO_LOGIN_RETRY_EXPIRED);
         }
         return result;
     }

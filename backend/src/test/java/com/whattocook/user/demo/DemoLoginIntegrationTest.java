@@ -438,10 +438,27 @@ class DemoLoginIntegrationTest {
         assertRetryRejected(sessions, returned);
     }
 
+    @Test
+    void retryBlockedByTheDuplicateGuardCanResumeWithTheSameKeyAfterward() {
+        var beans = new StaticListableBeanFactory();
+        beans.addBean("sessions", sessions(userId -> { }));
+        var login = new DemoLoginService(JdbcClient.create(demoDataSource), guard,
+                beans.getBeanProvider(DemoLoginSessionAllocator.class));
+        UUID requestId = UUID.randomUUID();
+        TokenResponse lost = login.login(requestId);
+
+        assertThatExceptionOfType(BusinessException.class).isThrownBy(() -> login.login(requestId))
+                .satisfies(e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DEMO_LOGIN_IN_PROGRESS));
+        redis.delete("demo:login:request:" + requestId);
+        assertThat(claims(login.login(requestId))).isEqualTo(claims(lost));
+        assertThat(jdbc.sql("SELECT count(*) FROM demo.demo_account WHERE session_id IS NOT NULL")
+                .query(Long.class).single()).isEqualTo(1);
+    }
+
     private static void assertRetryRejected(DemoSessionService sessions, UUID requestId) {
         assertThatExceptionOfType(BusinessException.class)
                 .isThrownBy(() -> sessions.allocate(requestId, USER_IDS))
-                .satisfies(e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DEMO_LOGIN_IN_PROGRESS));
+                .satisfies(e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DEMO_LOGIN_RETRY_EXPIRED));
     }
 
     private static TokenResponse allocateFirst(DemoSessionService sessions) {
