@@ -18,6 +18,11 @@
   display: none;
 }
 
+.search-page__brand img {
+  display: block;
+  height: 32px;
+}
+
 .search-page__title {
   margin: 0;
   font-size: 44px;
