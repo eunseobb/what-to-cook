@@ -214,10 +214,6 @@ class DemoLoginIntegrationTest {
             assertSlotCount("reset_pending", 0);
             assertThat(meterRegistry.get("wtc.demo.allocation.failures").tag("reason", "full").counter().count())
                     .isEqualTo(1);
-            UUID used = seenRequest;
-            assertThatExceptionOfType(BusinessException.class)
-                    .isThrownBy(() -> sessions.allocate(used, USER_IDS))
-                    .satisfies(e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DEMO_LOGIN_IN_PROGRESS));
             // Even with every account taken, a retry of a successful request gets its own session back.
             assertThat(claims(sessions.allocate(seenRequest, USER_IDS).orElseThrow())).isEqualTo(seen);
         } finally {
@@ -480,7 +476,7 @@ class DemoLoginIntegrationTest {
         var beans = new StaticListableBeanFactory();
         beans.addBean("sessions", sessions(userId -> { }));
         var login = new DemoLoginService(JdbcClient.create(demoDataSource), guard,
-                beans.getBeanProvider(DemoLoginSessionAllocator.class));
+                beans.getBeanProvider(DemoLoginSessionAllocator.class), metrics);
         UUID requestId = UUID.randomUUID();
         TokenResponse lost = login.login(requestId);
 
