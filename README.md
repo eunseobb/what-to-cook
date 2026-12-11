@@ -24,6 +24,8 @@ docker compose --profile app up -d --build
 - 시드 썸네일은 `python3 scripts/generate-recipe-thumbnails.py --upload`로 따로 올린다.
 - `--profile app` 없이 `docker compose up -d`를 하면 아래처럼 인프라만 뜬다.
 
+비공개 체험 환경은 [demo 배포 문서](docs/demo-deployment.md)를 참고한다.
+
 ## 백엔드 로컬 실행
 
 **필요한 것**: JDK 17, Docker
