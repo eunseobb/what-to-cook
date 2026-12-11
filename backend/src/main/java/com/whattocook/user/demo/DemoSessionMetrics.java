@@ -5,6 +5,7 @@ import com.whattocook.user.demo.DemoSessionRepository.SlotCounts;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -35,6 +36,8 @@ class DemoSessionMetrics {
     private final Counter returned;
     private final Counter resetCompleted;
     private final Counter resetFailed;
+    private final Timer expiredDuration;
+    private final Timer returnedDuration;
 
     @Autowired
     DemoSessionMetrics(DemoSessionRepository accounts, MeterRegistry registry) {
@@ -58,6 +61,8 @@ class DemoSessionMetrics {
         returned = registry.counter("wtc.demo.sessions.returned");
         resetCompleted = registry.counter("wtc.demo.resets", "result", "completed");
         resetFailed = registry.counter("wtc.demo.resets", "result", "failed");
+        expiredDuration = sessionDuration(registry, "expired");
+        returnedDuration = sessionDuration(registry, "returned");
     }
 
     private void registerSlots(MeterRegistry registry, String state, ToLongFunction<SlotCounts> count) {
@@ -65,6 +70,18 @@ class DemoSessionMetrics {
             SlotCounts current = metrics.freshSnapshot();
             return current == null ? Double.NaN : count.applyAsLong(current);
         }).tag("state", state).description("Number of demo accounts in each committed slot state").register(registry);
+    }
+
+    // Fixed minute buckets; past the 2-hour cap they show cleanup lag instead of collapsing into +Inf.
+    private static Timer sessionDuration(MeterRegistry registry, String end) {
+        return Timer.builder("wtc.demo.session.duration")
+                .description("Time from demo account assignment until the slot is returned or expires")
+                .tag("end", end)
+                .serviceLevelObjectives(Duration.ofMinutes(1), Duration.ofMinutes(5), Duration.ofMinutes(10),
+                        Duration.ofMinutes(20), Duration.ofMinutes(30), Duration.ofMinutes(45),
+                        Duration.ofMinutes(60), Duration.ofMinutes(90), Duration.ofMinutes(120),
+                        Duration.ofMinutes(150), Duration.ofMinutes(180), Duration.ofMinutes(240))
+                .register(registry);
     }
 
     @Scheduled(fixedDelayString = "${app.demo.metrics-delay:PT5S}")
@@ -95,27 +112,33 @@ class DemoSessionMetrics {
         allocationFailures.get(reason).increment();
     }
 
-    void expired() {
-        incrementAfterCommit(expired);
+    void expired(Duration sessionAge) {
+        afterCommit(() -> {
+            expired.increment();
+            expiredDuration.record(sessionAge);
+        });
     }
 
-    void returned() {
-        incrementAfterCommit(returned);
+    void returned(Duration sessionAge) {
+        afterCommit(() -> {
+            returned.increment();
+            returnedDuration.record(sessionAge);
+        });
     }
 
     void resetCompleted() {
-        incrementAfterCommit(resetCompleted);
+        afterCommit(resetCompleted::increment);
     }
 
     void resetFailed() {
         resetFailed.increment();
     }
 
-    private static void incrementAfterCommit(Counter counter) {
+    private static void afterCommit(Runnable action) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                counter.increment();
+                action.run();
             }
         });
     }

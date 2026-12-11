@@ -230,7 +230,13 @@ class DemoLoginIntegrationTest {
         assertThat(claims(rotated)).isEqualTo(old);
         assertInvalidRefresh(sessions, issued);
 
+        // A session assigned 10 minutes ago ends 110 minutes before the 2-hour hard expiry.
+        jdbc.sql("UPDATE demo.demo_account SET hard_expires_at = now() + interval '110 minutes' WHERE session_id IS NOT NULL")
+                .update();
         sessions.logout(old.userId(), old.demoSessionId());
+        var returnedDuration = meterRegistry.get("wtc.demo.session.duration").tag("end", "returned").timer();
+        assertThat(returnedDuration.count()).isEqualTo(1);
+        assertThat(returnedDuration.totalTime(TimeUnit.SECONDS)).isBetween(595.0, 620.0);
         assertThat(sessions.withActiveSession(old.userId(), old.demoSessionId(), true, () -> {
             throw new AssertionError("returned session was used");
         })).isFalse();
@@ -293,6 +299,7 @@ class DemoLoginIntegrationTest {
         assertInvalidRefresh(restarted, issued);
         restarted.resetExpiredAccounts();
         assertThat(meterRegistry.get("wtc.demo.sessions.expired").counter().count()).isEqualTo(1);
+        assertThat(meterRegistry.get("wtc.demo.session.duration").tag("end", "expired").timer().count()).isEqualTo(1);
         assertThat(meterRegistry.get("wtc.demo.resets").tag("result", "failed").counter().count()).isEqualTo(1);
         assertThat(restarted.allocate(UUID.randomUUID(), List.of(FIRST_USER))).isEmpty();
         assertThat(restarted.hasPendingReset()).isTrue();
@@ -436,9 +443,13 @@ class DemoLoginIntegrationTest {
         assertThat(meterRegistry.getMeters()).allSatisfy(meter -> {
             assertThat(meter.getId().getName()).startsWith("wtc.demo.");
             assertThat(meter.getId().getTags()).allSatisfy(tag -> {
-                assertThat(tag.getKey()).isIn("state", "reason", "result");
+                if (tag.getKey().equals("le")) { // fixed histogram bucket bound, never user data
+                    assertThat(tag.getValue()).matches("[0-9.]+");
+                    return;
+                }
+                assertThat(tag.getKey()).isIn("state", "reason", "result", "end");
                 assertThat(tag.getValue()).isIn("active", "available", "reset_pending", "full", "duplicate",
-                        "rate_limited", "unavailable", "completed", "failed");
+                        "rate_limited", "unavailable", "completed", "failed", "expired", "returned");
             });
         });
     }
