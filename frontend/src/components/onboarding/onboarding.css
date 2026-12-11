@@ -12,10 +12,9 @@
   justify-content: space-between;
 }
 
-.onboarding__logo {
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--color-primary-strong);
+.onboarding__logo img {
+  display: block;
+  height: 32px;
 }
 
 .onboarding__step {

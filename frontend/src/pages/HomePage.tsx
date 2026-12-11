@@ -86,7 +86,7 @@ export function HomePage() {
   return (
     <div className="search-page">
       <section className="search-page__hero">
-        <p className="search-page__brand">냉장고 레시피</p>
+        <p className="search-page__brand"><img src="/logo.svg" alt="뭐해먹지" /></p>
         <h1 className="search-page__title">레시피 라이브러리</h1>
         <p className="search-page__desc">냉장고에 있는 재료로 오늘 뭐 먹을지 찾아보세요.</p>
         <IngredientSearchBar onSearch={(items) => navigate(searchHref(items.map((i) => i.id), tagIds))} />

@@ -96,7 +96,7 @@ export function SearchPage() {
   return (
     <div className="search-page">
       <section className="search-page__hero">
-        <p className="search-page__brand">냉장고 레시피</p>
+        <p className="search-page__brand"><img src="/logo.svg" alt="뭐해먹지" /></p>
         <h1 className="search-page__title">재료로 찾은 레시피</h1>
         <p className="search-page__desc">
           가진 재료와 태그로 찾은 결과예요. 조건을 바꾸면 주소(URL)도 함께 바뀌어요.
@@ -114,9 +114,15 @@ export function SearchPage() {
         <section className="search-page__results" aria-labelledby="search-results-title">
           <header className="search-page__section-header">
             <div>
-              <h2 id="search-results-title" className="search-page__section-title">
-                일치율 높은 순
-              </h2>
+              <div className="search-page__title-row">
+                <h2 id="search-results-title" className="search-page__section-title">
+                  추천 순
+                </h2>
+                {/* 응답에 개인화 여부가 없어 "내 선호도 반영"이라 단정하지 않고 정렬 요소를 설명한다 */}
+                {!current?.error && (
+                  <span className="search-page__section-note">재료 일치율·취향·인기도를 함께 반영해요</span>
+                )}
+              </div>
               <p className="search-page__section-desc">기본 양념은 일치율 계산에서 빼요</p>
             </div>
           </header>

@@ -41,7 +41,7 @@ export function RecipeBrowse() {
   return (
     <div className="browse">
       <header className="browse__hero">
-        <p className="browse__brand">냉장고 레시피</p>
+        <p className="browse__brand"><img src="/logo.svg" alt="뭐해먹지" /></p>
         <h1 className="browse__title">둘러보기</h1>
         <p className="browse__desc">최근 7일 동안 올라온 레시피를 좋아요 많은 순으로 모았어요.</p>
       </header>

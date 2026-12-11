@@ -25,7 +25,7 @@ export function RecipeCard({ recipe }: { recipe: RecipeCardData }) {
         <span>· {recipe.cookTimeMinutes}분</span>
         <span>· 좋아요 {recipe.likeCount.toLocaleString('ko-KR')}</span>
         {recipe.matchRate !== undefined && (
-          <span className="recipe-card__match">일치 {Math.round(recipe.matchRate * 100)}%</span>
+          <span className="recipe-card__match">재료일치 {Math.round(recipe.matchRate * 100)}%</span>
         )}
       </div>
       <h3 className="recipe-card__title">{recipe.title}</h3>

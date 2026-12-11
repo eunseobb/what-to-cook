@@ -42,8 +42,22 @@ class DemoSessionRepository {
     }
 
     boolean rememberRequest(UUID requestId) {
-        return jdbc.sql("INSERT INTO demo_login_request VALUES (:id) ON CONFLICT DO NOTHING")
+        return jdbc.sql("INSERT INTO demo_login_request (request_id) VALUES (:id) ON CONFLICT DO NOTHING")
                 .param("id", requestId).update() == 1;
+    }
+
+    void bindRequest(UUID requestId, long userId, UUID sessionId) {
+        jdbc.sql("UPDATE demo_login_request SET user_id = :userId, session_id = :sessionId WHERE request_id = :id")
+                .param("id", requestId).param("userId", userId).param("sessionId", sessionId).update();
+    }
+
+    Optional<RequestSession> findRequestSince(UUID requestId, Instant since) {
+        return jdbc.sql("""
+                SELECT user_id, session_id FROM demo_login_request
+                WHERE request_id = :id AND session_id IS NOT NULL AND created_at > :since
+                """).param("id", requestId).param("since", since.atOffset(ZoneOffset.UTC))
+                .query((rs, row) -> new RequestSession(rs.getLong("user_id"), rs.getObject("session_id", UUID.class)))
+                .optional();
     }
 
     void activate(long userId, UUID sessionId, Instant expiresAt, String refreshHash) {
@@ -99,5 +113,8 @@ class DemoSessionRepository {
     }
 
     record Account(long userId, UUID sessionId, Instant expiresAt, boolean resetPending) {
+    }
+
+    record RequestSession(long userId, UUID sessionId) {
     }
 }
