@@ -3,6 +3,8 @@ package com.whattocook.global.error;
 import jakarta.validation.ConstraintViolationException;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -17,10 +19,20 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    private final boolean demo;
+
+    public GlobalExceptionHandler(Environment environment) {
+        this.demo = environment.acceptsProfiles(Profiles.of("demo"));
+    }
+
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ErrorResponse> handleBusinessException(BusinessException e) {
         ErrorCode errorCode = e.getErrorCode();
-        log.warn("BusinessException: code={}, message={}", errorCode.getCode(), e.getMessage());
+        if (demo) {
+            log.warn("Demo business exception: code={}", errorCode.getCode());
+        } else {
+            log.warn("BusinessException: code={}, message={}", errorCode.getCode(), e.getMessage());
+        }
         return ResponseEntity.status(errorCode.getStatus())
                 .body(ErrorResponse.of(errorCode, e.getMessage()));
     }
@@ -73,7 +85,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleException(Exception e) {
-        log.error("Unhandled exception", e);
+        if (demo) {
+            log.error("Unhandled demo exception: type={}", e.getClass().getSimpleName());
+        } else {
+            log.error("Unhandled exception", e);
+        }
         return toResponse(ErrorCode.INTERNAL_SERVER_ERROR, List.of());
     }
 
