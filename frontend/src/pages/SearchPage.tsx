@@ -96,7 +96,7 @@ export function SearchPage() {
   return (
     <div className="search-page">
       <section className="search-page__hero">
-        <p className="search-page__brand">냉장고 레시피</p>
+        <p className="search-page__brand"><img src="/logo.svg" alt="뭐해먹지" /></p>
         <h1 className="search-page__title">재료로 찾은 레시피</h1>
         <p className="search-page__desc">
           가진 재료와 태그로 찾은 결과예요. 조건을 바꾸면 주소(URL)도 함께 바뀌어요.

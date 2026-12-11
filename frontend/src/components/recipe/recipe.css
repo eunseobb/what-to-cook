@@ -217,6 +217,11 @@
   display: none;
 }
 
+.browse__brand img {
+  display: block;
+  height: 32px;
+}
+
 .browse__title {
   font-size: 44px;
   font-weight: 700;
