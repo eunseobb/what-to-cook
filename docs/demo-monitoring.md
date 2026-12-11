@@ -27,6 +27,6 @@ Grafana에서 **What To Cook · Demo 모니터링**을 연다. API 처리량·�
 | 초기화 성공·실패 | `wtc_demo_resets_total` |
 | AI 모델 호출·토큰 | `gen_ai_client_operation_seconds_count`, `gen_ai_client_token_usage_total` |
 
-계정 상태는 5초마다 확정된 PostgreSQL 상태를 집계한다. Redis 점유 키가 만료된 슬롯은 세션 정리 작업이 상태를 갱신할 때까지 점유 중으로 표시될 수 있다. DB 집계에 실패하면 `wtc_demo_snapshot_available`이 0이고 계정 수가 비어 보인다. 계정 ID, 세션 ID, 토큰 및 개인 입력은 demo 지표 레이블과 오류 로그에서 제외한다.
+계정 상태는 5초마다 확정된 PostgreSQL 상태를 집계한다. Redis 점유 키가 만료된 슬롯은 세션 정리 작업이 상태를 갱신할 때까지 점유 중으로 표시될 수 있다. DB 집계에 실패하거나 집계가 30초 넘게 갱신되지 않으면(스케줄러 지연 등) `wtc_demo_snapshot_available`이 0이고 계정 수가 비어 보인다. 계정 ID, 세션 ID, 토큰 및 개인 입력은 demo 지표 레이블과 오류 로그에서 제외한다.
 
 Prometheus의 보존 한도는 14일 또는 3GB 중 먼저 도달하는 값이다. 시계열과 Grafana 상태는 각각 `demo-prometheus-data`와 `demo-grafana-data`에 보관한다. 컨테이너 재기동과 VM 재시작 이후에도 같은 볼륨을 연결한다.
