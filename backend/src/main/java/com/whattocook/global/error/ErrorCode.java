@@ -31,6 +31,10 @@ public enum ErrorCode {
             "인증된 이메일이 있는 소셜 계정만 사용할 수 있습니다. 이메일 제공에 동의하고 이메일 인증을 마쳐 주세요."),
     UNSUPPORTED_SOCIAL_PROVIDER(HttpStatus.BAD_REQUEST, "A007", "지원하지 않거나 사용할 수 없는 소셜 로그인입니다."),
 
+    DEMO_ACCOUNTS_IN_USE(HttpStatus.CONFLICT, "A008", "모든 테스트 계정이 사용 중입니다."),
+    DEMO_LOGIN_IN_PROGRESS(HttpStatus.CONFLICT, "A009", "이미 테스트 로그인을 처리 중입니다."),
+    DEMO_LOGIN_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "A010", "테스트 로그인을 잠시 사용할 수 없습니다."),
+
     // User
     DUPLICATE_EMAIL(HttpStatus.CONFLICT, "U001", "이미 가입된 이메일입니다."),
 
