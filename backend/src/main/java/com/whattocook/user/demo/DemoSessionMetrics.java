@@ -59,14 +59,15 @@ class DemoSessionMetrics {
         }).tag("state", state).description("Number of demo accounts in each committed slot state").register(registry);
     }
 
-    // Fixed buckets up to the 2-hour session cap; the default timer histogram tops out far below minutes.
+    // Fixed minute buckets; past the 2-hour cap they show cleanup lag instead of collapsing into +Inf.
     private static Timer sessionDuration(MeterRegistry registry, String end) {
         return Timer.builder("wtc.demo.session.duration")
                 .description("Time from demo account assignment until the slot is returned or expires")
                 .tag("end", end)
                 .serviceLevelObjectives(Duration.ofMinutes(1), Duration.ofMinutes(5), Duration.ofMinutes(10),
                         Duration.ofMinutes(20), Duration.ofMinutes(30), Duration.ofMinutes(45),
-                        Duration.ofMinutes(60), Duration.ofMinutes(90), Duration.ofMinutes(120))
+                        Duration.ofMinutes(60), Duration.ofMinutes(90), Duration.ofMinutes(120),
+                        Duration.ofMinutes(150), Duration.ofMinutes(180), Duration.ofMinutes(240))
                 .register(registry);
     }
 
