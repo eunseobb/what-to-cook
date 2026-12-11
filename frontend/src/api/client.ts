@@ -34,8 +34,10 @@ export const tokenStorage = {
   },
 }
 
-// 앱으로 전환하면 웹뷰 origin이 API 서버와 달라지므로 API 주소는 환경변수로 받은 절대 주소를 쓴다.
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'
+// demo는 프론트 프록시를 통해 같은 origin의 API에만 요청한다.
+export const API_BASE_URL = import.meta.env.MODE === 'demo'
+  ? ''
+  : import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'
 
 // Refresh 토큰은 한 번 쓰면 무효가 되므로, 동시에 401이 여러 개 와도 재발급은 한 번만 한다.
 let refreshing: Promise<boolean> | null = null

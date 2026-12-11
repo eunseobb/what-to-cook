@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Auth", description = "회원가입·로그인·소셜 로그인·토큰 재발급·로그아웃")
 @SecurityRequirements   // 인증 없이 호출하는 API
 @RestController
+@Profile("!demo")
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
 public class AuthController {
