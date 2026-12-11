@@ -18,6 +18,11 @@
   display: none;
 }
 
+.search-page__brand img {
+  display: block;
+  height: 32px;
+}
+
 .search-page__title {
   margin: 0;
   font-size: 44px;
@@ -52,6 +57,17 @@
   margin: 0;
   font-size: 26px;
   font-weight: 700;
+}
+
+.search-page__title-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.search-page__section-note {
+  color: var(--color-text-muted);
+  font-size: 13px;
 }
 
 .search-page__section-desc {

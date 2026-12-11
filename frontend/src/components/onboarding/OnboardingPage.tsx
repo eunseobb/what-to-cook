@@ -68,7 +68,7 @@ export function OnboardingPage() {
     <main className="onboarding">
       <div className="onboarding__top-bar">
         <div className="onboarding__top-row">
-          <span className="onboarding__logo">냉장고 레시피</span>
+          <span className="onboarding__logo"><img src="/logo.svg" alt="뭐해먹지" /></span>
           <span className="onboarding__step">{step} / 2 단계</span>
         </div>
         <div

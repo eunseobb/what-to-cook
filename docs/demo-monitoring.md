@@ -29,7 +29,6 @@ Grafana에서 **What To Cook · Demo 모니터링**을 연다. API 처리량·�
 | AI 모델 호출·토큰 | `gen_ai_client_operation_seconds_count`, `gen_ai_client_token_usage_total` |
 
 세션 길이는 계정 배정 시점부터 슬롯이 반환되거나 만료로 처리될 때까지의 시간이다. `end="expired"`는 마지막 활동 후 유휴 만료(30분)와 정리 주기가 더해진 값이므로 실제 체험 시간보다 길다. 계정 점유 시간으로 읽는다. 버킷은 120분(세션 상한) 뒤에도 150·180·240분까지 있다. 120분을 넘는 값은 스케줄러 지연이나 VM 중단으로 만료 정리가 늦어졌다는 뜻이고, 240분을 넘는 값만 `+Inf`에 들어간다.
-
-계정 상태는 5초마다 확정된 PostgreSQL 상태를 집계한다. Redis 점유 키가 만료된 슬롯은 세션 정리 작업이 상태를 갱신할 때까지 점유 중으로 표시될 수 있다. DB 집계에 실패하면 `wtc_demo_snapshot_available`이 0이고 계정 수가 비어 보인다. 계정 ID, 세션 ID, 토큰 및 개인 입력은 demo 지표 레이블과 오류 로그에서 제외한다.
+계정 상태는 5초마다 확정된 PostgreSQL 상태를 집계한다. Redis 점유 키가 만료된 슬롯은 세션 정리 작업이 상태를 갱신할 때까지 점유 중으로 표시될 수 있다. DB 집계에 실패하거나 집계가 30초 넘게 갱신되지 않으면(스케줄러 지연 등) `wtc_demo_snapshot_available`이 0이고 계정 수가 비어 보인다. 계정 ID, 세션 ID, 토큰 및 개인 입력은 demo 지표 레이블과 오류 로그에서 제외한다.
 
 Prometheus의 보존 한도는 14일 또는 3GB 중 먼저 도달하는 값이다. 시계열과 Grafana 상태는 각각 `demo-prometheus-data`와 `demo-grafana-data`에 보관한다. 컨테이너 재기동과 VM 재시작 이후에도 같은 볼륨을 연결한다.

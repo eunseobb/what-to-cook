@@ -16,10 +16,9 @@
   white-space: nowrap;
 }
 
-.app-header__logo {
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--color-primary-strong);
+.app-header__logo img {
+  display: block;
+  height: 48px;
 }
 
 .app-header__link {

@@ -129,16 +129,25 @@ public class AiRecipeService {
             });
         } catch (BusinessException e) {
             log.warn("AI 레시피 생성 실패: code={}", e.getErrorCode().getCode());
-            persistForSession(userId, demoSessionId,
-                    () -> jobStore.save(jobId, Job.failed(userId, e.getErrorCode(), demoSessionId)));
+            recordFailure(jobId, userId, e.getErrorCode(), demoSessionId);
         } catch (RuntimeException e) {
             if (demoSessionId == null) {
                 log.warn("AI 레시피 생성 실패: jobId={}", jobId, e);
             } else {
                 log.warn("Demo AI 레시피 생성 실패");
             }
-            persistForSession(userId, demoSessionId, () ->
-                    jobStore.save(jobId, Job.failed(userId, ErrorCode.AI_GENERATION_FAILED, demoSessionId)));
+            recordFailure(jobId, userId, ErrorCode.AI_GENERATION_FAILED, demoSessionId);
+        }
+    }
+
+    private void recordFailure(UUID jobId, Long userId, ErrorCode code, UUID demoSessionId) {
+        Job failed = Job.failed(userId, code, demoSessionId);
+        try {
+            persistForSession(userId, demoSessionId, () -> jobStore.save(jobId, failed));
+        } catch (RuntimeException e) {
+            // DB 장애로 세션 확인까지 실패해도 TTL까지 PENDING으로 두지 않는다. 레시피 없는 상태값이고 getJob이 세션 ID로 거른다.
+            log.warn("AI 작업 실패 기록 중 세션 확인 실패, 실패 상태만 저장");
+            jobStore.save(jobId, failed);
         }
     }
 

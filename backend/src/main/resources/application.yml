@@ -32,6 +32,11 @@ spring:
     time-zone: Asia/Seoul
     default-property-inclusion: non_null
 
+  task:
+    scheduling:
+      pool:
+        size: 3   # @Scheduled 작업(demo 집계·demo 초기화·좋아요 flush)이 서로의 지연에 막히지 않게 한다.
+
 server:
   shutdown: graceful
   servlet:

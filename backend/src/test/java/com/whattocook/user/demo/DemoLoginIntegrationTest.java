@@ -171,7 +171,7 @@ class DemoLoginIntegrationTest {
     }
 
     @Test
-    void elevenConcurrentLoginsIssueTenDifferentAccountsAndRejectADuplicateRequest() throws Exception {
+    void elevenConcurrentLoginsIssueTenDifferentAccountsAndResumeARetriedRequest() throws Exception {
         DemoSessionService sessions = sessions(dataResetter(mock(S3Client.class)));
         var beans = new StaticListableBeanFactory();
         beans.addBean("sessions", sessions);
@@ -198,11 +198,13 @@ class DemoLoginIntegrationTest {
             start.countDown();
             List<Long> ids = new ArrayList<>();
             UUID seenRequest = null;
+            AccessToken seen = null;
             for (int i = 0; i < attempts.size(); i++) {
                 Optional<TokenResponse> token = attempts.get(i).get(10, TimeUnit.SECONDS);
                 if (token.isPresent()) {
                     ids.add(claims(token.get()).userId());
                     seenRequest = requests.get(i);
+                    seen = claims(token.get());
                 }
             }
             assertThat(ids).containsExactlyInAnyOrderElementsOf(USER_IDS);
@@ -212,10 +214,8 @@ class DemoLoginIntegrationTest {
             assertSlotCount("reset_pending", 0);
             assertThat(meterRegistry.get("wtc.demo.allocation.failures").tag("reason", "full").counter().count())
                     .isEqualTo(1);
-            UUID used = seenRequest;
-            assertThatExceptionOfType(BusinessException.class)
-                    .isThrownBy(() -> sessions.allocate(used, USER_IDS))
-                    .satisfies(e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DEMO_LOGIN_IN_PROGRESS));
+            // Even with every account taken, a retry of a successful request gets its own session back.
+            assertThat(claims(sessions.allocate(seenRequest, USER_IDS).orElseThrow())).isEqualTo(seen);
         } finally {
             executor.shutdownNow();
         }
@@ -459,6 +459,50 @@ class DemoLoginIntegrationTest {
         environment.setActiveProfiles("demo");
         return new JwtTokenProvider(new JwtProperties("test-session-secret-0123456789-abcdefghij",
                 Duration.ofMinutes(30), Duration.ofDays(14)), environment);
+    }
+
+    @Test
+    void retryWithTheSameKeyResumesTheSameSessionOnlyWhileItIsRecentAndActive() {
+        DemoSessionService sessions = sessions(userId -> { });
+        UUID requestId = UUID.randomUUID();
+        TokenResponse lost = sessions.allocate(requestId, List.of(FIRST_USER)).orElseThrow();
+        TokenResponse resumed = sessions.allocate(requestId, USER_IDS).orElseThrow();
+        assertThat(claims(resumed)).isEqualTo(claims(lost));
+        assertInvalidRefresh(sessions, lost);
+        assertThat(claims(sessions.refresh(resumed.refreshToken()))).isEqualTo(claims(lost));
+        assertThat(jdbc.sql("SELECT count(*) FROM demo.demo_account WHERE session_id IS NOT NULL")
+                .query(Long.class).single()).isEqualTo(1);
+
+        jdbc.sql("UPDATE demo.demo_login_request SET created_at = now() - interval '2 minutes'").update();
+        assertRetryRejected(sessions, requestId);
+
+        UUID returned = UUID.randomUUID();
+        AccessToken token = claims(sessions.allocate(returned, List.of(2L)).orElseThrow());
+        sessions.logout(token.userId(), token.demoSessionId());
+        assertRetryRejected(sessions, returned);
+    }
+
+    @Test
+    void retryBlockedByTheDuplicateGuardCanResumeWithTheSameKeyAfterward() {
+        var beans = new StaticListableBeanFactory();
+        beans.addBean("sessions", sessions(userId -> { }));
+        var login = new DemoLoginService(JdbcClient.create(demoDataSource), guard,
+                beans.getBeanProvider(DemoLoginSessionAllocator.class), metrics);
+        UUID requestId = UUID.randomUUID();
+        TokenResponse lost = login.login(requestId);
+
+        assertThatExceptionOfType(BusinessException.class).isThrownBy(() -> login.login(requestId))
+                .satisfies(e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DEMO_LOGIN_IN_PROGRESS));
+        redis.delete("demo:login:request:" + requestId);
+        assertThat(claims(login.login(requestId))).isEqualTo(claims(lost));
+        assertThat(jdbc.sql("SELECT count(*) FROM demo.demo_account WHERE session_id IS NOT NULL")
+                .query(Long.class).single()).isEqualTo(1);
+    }
+
+    private static void assertRetryRejected(DemoSessionService sessions, UUID requestId) {
+        assertThatExceptionOfType(BusinessException.class)
+                .isThrownBy(() -> sessions.allocate(requestId, USER_IDS))
+                .satisfies(e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DEMO_LOGIN_RETRY_EXPIRED));
     }
 
     private static TokenResponse allocateFirst(DemoSessionService sessions) {

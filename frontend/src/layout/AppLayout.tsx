@@ -20,7 +20,7 @@ export default function AppLayout({
       <header className={demoLogin ? 'app-header app-header--demo-login' : 'app-header'}>
         <nav className="app-header__inner" aria-label="주요 메뉴">
           <NavLink to="/" className="app-header__logo">
-            냉장고 레시피
+            <img src="/logo.svg" alt="뭐해먹지" />
           </NavLink>
           <NavLink to="/" end className="app-header__link">
             홈

@@ -43,12 +43,15 @@ export function DemoLoginPage() {
           method: 'POST',
           headers: { 'Idempotency-Key': requestId.current ??= crypto.randomUUID() },
         })
-        requestId.current = null
         if (response.ok) {
           tokenStorage.set(await response.json() as Tokens)
+          // Keep the key until the tokens are stored: a retry after a lost body gets the same session back.
+          requestId.current = null
           return true
         }
         const error = await response.json().catch(() => null) as { code?: string } | null
+        // Only these codes prove the key holds no account; A009, 429 and proxy errors may hide a completed allocation.
+        if (error?.code && ['A008', 'A012', 'A013'].includes(error.code)) requestId.current = null
         setState(error?.code === 'A008' ? 'full' : error?.code === 'A012' ? 'resetting' : 'unavailable')
         return false
       })

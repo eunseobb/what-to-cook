@@ -1,6 +1,6 @@
 {
-  "name": "냉장고 레시피",
-  "short_name": "냉장고 레시피",
+  "name": "뭐해먹지",
+  "short_name": "뭐해먹지",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
