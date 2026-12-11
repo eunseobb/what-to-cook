@@ -16,6 +16,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
@@ -31,6 +32,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class DemoSessionService implements DemoLoginSessionAllocator {
 
     static final Duration MAX_SESSION = Duration.ofHours(2);
+    static final Duration RETRY_WINDOW = Duration.ofMinutes(1);
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final DemoSessionRepository accounts;
@@ -54,9 +56,11 @@ public class DemoSessionService implements DemoLoginSessionAllocator {
             throw new BusinessException(ErrorCode.DEMO_LOGIN_UNAVAILABLE);
         }
 
-        return transaction.execute(status -> {
+        AtomicBoolean retried = new AtomicBoolean();
+        Optional<TokenResponse> result = transaction.execute(status -> {
             if (!accounts.rememberRequest(requestId)) {
-                throw new BusinessException(ErrorCode.DEMO_LOGIN_IN_PROGRESS);
+                retried.set(true);
+                return resume(requestId);
             }
             for (long userId : randomizedUserIds) {
                 Optional<Account> candidate = accounts.tryLock(userId);
@@ -73,12 +77,35 @@ public class DemoSessionService implements DemoLoginSessionAllocator {
                 if (lease.claim(userId, sessionId)) {
                     String refresh = newRefreshToken();
                     accounts.activate(userId, sessionId, Instant.now().plus(MAX_SESSION), hash(refresh));
+                    accounts.bindRequest(requestId, userId, sessionId);
                     return Optional.of(tokens(userId, sessionId, refresh));
                 }
             }
             accounts.forgetRequest(requestId);
             return Optional.empty();
         });
+        if (retried.get() && result.isEmpty()) {
+            // Thrown after commit so an expiry found while resuming is kept. The key never takes a second account.
+            // A distinct code from the guard's A009 tells the client this key is spent and a new one is safe.
+            throw new BusinessException(ErrorCode.DEMO_LOGIN_RETRY_EXPIRED);
+        }
+        return result;
+    }
+
+    /**
+     * A retry of a request whose response was lost gets the same session back with a new refresh token.
+     * Only the hash is stored, so the previous refresh token stops working.
+     */
+    private Optional<TokenResponse> resume(UUID requestId) {
+        return accounts.findRequestSince(requestId, Instant.now().minus(RETRY_WINDOW))
+                .flatMap(request -> accounts.lock(request.userId())
+                        .filter(account -> request.sessionId().equals(account.sessionId()))
+                        .filter(account -> isActive(account, Instant.now())))
+                .map(account -> {
+                    String refresh = newRefreshToken();
+                    accounts.rotateRefresh(account.userId(), hash(refresh));
+                    return tokens(account.userId(), account.sessionId(), refresh);
+                });
     }
 
     @Override

@@ -37,6 +37,7 @@ public enum ErrorCode {
 
     DEMO_SESSION_EXPIRED(HttpStatus.UNAUTHORIZED, "A011", "테스트 세션이 만료되었습니다. 다시 로그인해 주세요."),
     DEMO_ACCOUNTS_RESETTING(HttpStatus.CONFLICT, "A012", "반환된 테스트 계정을 초기화 중입니다."),
+    DEMO_LOGIN_RETRY_EXPIRED(HttpStatus.CONFLICT, "A013", "이전 테스트 로그인 요청을 이어갈 수 없습니다. 다시 시도해 주세요."),
 
     // User
     DUPLICATE_EMAIL(HttpStatus.CONFLICT, "U001", "이미 가입된 이메일입니다."),

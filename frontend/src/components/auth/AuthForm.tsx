@@ -9,8 +9,11 @@ interface AuthFormProps {
   submitting: boolean
   error: string | null
   onSubmit: () => void
-  switchText: string
-  switchLink: { to: string; label: string }
+  switchText?: string
+  switchLink?: { to: string; label: string }
+  headingVisual?: ReactNode
+  demo?: boolean
+  announceDescription?: boolean
   /** 제목 아래, 입력칸 위에 놓는 내용(회원가입의 소셜 버튼과 이메일 펼침 버튼) */
   top?: ReactNode
   /** 제출 버튼 아래에 놓는 내용(로그인의 소셜 버튼) */
@@ -18,7 +21,7 @@ interface AuthFormProps {
   /** 입력칸·오류·제출 버튼 묶음. 펼침 버튼의 aria-controls 대상이다. */
   bodyId?: string
   collapsed?: boolean
-  children: ReactNode
+  children?: ReactNode
 }
 
 // 로그인·회원가입 공용 틀. 모바일에서는 하단 탭바 없는 전체 화면이라 닫기 버튼을 둔다.
@@ -31,6 +34,9 @@ export function AuthForm({
   onSubmit,
   switchText,
   switchLink,
+  headingVisual,
+  demo = false,
+  announceDescription = false,
   top,
   bottom,
   bodyId,
@@ -43,7 +49,7 @@ export function AuthForm({
   }
 
   return (
-    <div className="auth">
+    <div className={demo ? 'auth auth--demo' : 'auth'}>
       <div className="auth__top-bar">
         {/* shortcut: 아이콘은 시안의 텍스트 글리프를 그대로 쓴다, 아이콘 세트를 정하면 교체 */}
         <Link to="/" className="auth__close">
@@ -52,12 +58,13 @@ export function AuthForm({
       </div>
       <form className="auth__form" onSubmit={handleSubmit}>
         <div className="auth__heading">
+          {headingVisual}
           <h1 className="auth__title">{title}</h1>
-          <p className="auth__desc">{description}</p>
+          <p className="auth__desc" role={announceDescription ? 'status' : undefined}>{description}</p>
         </div>
         {top}
         <div id={bodyId} className="auth__body" hidden={collapsed}>
-          <div className="auth__fields">{children}</div>
+          {children && <div className="auth__fields">{children}</div>}
           {error && (
             <p className="auth__error" role="alert">
               {error}
@@ -68,12 +75,14 @@ export function AuthForm({
           </button>
         </div>
         {bottom}
-        <p className="auth__switch">
-          {switchText}
-          <Link to={switchLink.to} className="auth__switch-link">
-            {switchLink.label}
-          </Link>
-        </p>
+        {switchLink && (
+          <p className="auth__switch">
+            {switchText}
+            <Link to={switchLink.to} className="auth__switch-link">
+              {switchLink.label}
+            </Link>
+          </p>
+        )}
       </form>
     </div>
   )

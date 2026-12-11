@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { logout } from '../../api/auth'
+import { DEMO_MODE } from '../../api/client'
 import { fetchMyPreferenceTags, fetchMyRecipes, type MyRecipeList } from '../../api/mypage'
 import type { RecipeSummary, TagResponse } from '../../api/recipe'
 import { RecipeGrid } from '../recipe/RecipeGrid'
@@ -55,9 +56,11 @@ export function MyPage() {
             ))}
           </ul>
         )}
-        <Link to="/onboarding" className="mypage__button">
-          취향 수정
-        </Link>
+        {!DEMO_MODE && (
+          <Link to="/onboarding" className="mypage__button">
+            취향 수정
+          </Link>
+        )}
       </section>
 
       <nav className="mypage__tabs" aria-label="내 레시피 목록">

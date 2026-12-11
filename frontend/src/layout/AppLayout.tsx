@@ -11,10 +11,13 @@ const TABS = [
 ]
 
 // hideTabBar: 로그인·회원가입처럼 모바일에서 하단 탭바 없는 전체 화면
-export default function AppLayout({ hideTabBar = false }: { hideTabBar?: boolean }) {
+export default function AppLayout({
+  hideTabBar = false,
+  demoLogin = false,
+}: { hideTabBar?: boolean; demoLogin?: boolean }) {
   return (
     <>
-      <header className="app-header">
+      <header className={demoLogin ? 'app-header app-header--demo-login' : 'app-header'}>
         <nav className="app-header__inner" aria-label="주요 메뉴">
           <NavLink to="/" className="app-header__logo">
             <img src="/logo.svg" alt="뭐해먹지" />
@@ -28,15 +31,17 @@ export default function AppLayout({ hideTabBar = false }: { hideTabBar?: boolean
           <NavLink to="/search" className="app-header__link">
             검색
           </NavLink>
-          <Link to="/recipes/new" className="app-header__write" aria-label="레시피 올리기">
-            <PlusIcon size={20} />
-          </Link>
+          {!demoLogin && (
+            <Link to="/recipes/new" className="app-header__write" aria-label="레시피 올리기">
+              <PlusIcon size={20} />
+            </Link>
+          )}
           <NavLink to="/mypage" className="app-header__link app-header__link--end">
             마이페이지
           </NavLink>
         </nav>
       </header>
-      <main>
+      <main className={demoLogin ? 'app-main--demo-login' : undefined}>
         <Outlet />
       </main>
       {!hideTabBar && (
