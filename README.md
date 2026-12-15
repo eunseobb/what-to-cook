@@ -37,6 +37,7 @@ cd backend && ./gradlew bootRun
 ```
 
 - 기본 프로파일은 `local`이다. 프로파일은 `local`, `test`, `prod`로 나뉜다.
+- Redis는 필수다. 없으면 기동 시 재료 자동완성 색인을 만들지 못해 앱이 뜨지 않고, 토큰·좋아요 카운트·Rate Limit·데모 세션도 Redis에 둔다. Refresh 토큰 Lua 스크립트가 여러 키를 함께 다루므로 Redis Cluster가 아닌 단일 노드(복제 포함)를 전제로 한다.
 - Gradle 8.14는 JDK 17~24에서 실행된다. 기본 JDK가 그보다 높으면 `JAVA_HOME`을 17로 지정한다.
 - 5432 포트를 이미 쓰고 있다면(로컬에 설치된 PostgreSQL 등) `.env`와 셸에서 `DB_PORT`를 다른 값(예: 5433)으로 바꾼다.
 
