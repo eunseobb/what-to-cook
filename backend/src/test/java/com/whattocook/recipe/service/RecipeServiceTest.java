@@ -60,6 +60,8 @@ class RecipeServiceTest {
     @Mock
     private TagRepository tagRepository;
     @Mock
+    private TagService tagService;
+    @Mock
     private IngredientRepository ingredientRepository;
     @Mock
     private UserRepository userRepository;
@@ -76,13 +78,16 @@ class RecipeServiceTest {
     private final Ingredient egg = withId(Ingredient.builder()
             .name("달걀").category(IngredientCategory.DAIRY_EGG).baseUnit("개").build(), 11L);
     private final Tag korean = withId(new Tag(TagType.CUISINE, "한식"), 100L);
+    private final Tag easy = withId(new Tag(TagType.DIFFICULTY, "초보"), 117L);
+    private final Tag hard = withId(new Tag(TagType.DIFFICULTY, "고급"), 119L);
 
     @Test
-    @DisplayName("생성 시 재료를 표준 재료로, 태그를 태그 마스터로 매핑해 커뮤니티 레시피로 저장한다")
+    @DisplayName("생성 시 재료를 표준 재료로, 태그를 태그 마스터로 매핑하고 난이도 태그를 difficulty에 맞춰 커뮤니티 레시피로 저장한다")
     void create() {
         given(userRepository.getReferenceById(1L)).willReturn(author);
         given(ingredientRepository.findAllById(List.of(11L, 10L))).willReturn(List.of(greenOnion, egg));
         given(tagRepository.findAllById(List.of(100L))).willReturn(List.of(korean));
+        given(tagService.withDifficultyTag(List.of(korean), Difficulty.EASY)).willReturn(List.of(korean, easy));
         given(recipeRepository.save(any(Recipe.class))).willAnswer(inv -> withId(inv.getArgument(0), 5L));
 
         Long id = recipeService.create(1L, createRequest(List.of(
@@ -99,7 +104,7 @@ class RecipeServiceTest {
         assertThat(saved.getIngredients()).extracting(i -> i.getIngredient().getName()).containsExactly("달걀", "대파");
         assertThat(saved.getIngredients().get(1).getUnit()).isNull();
         assertThat(saved.getSteps()).extracting(RecipeStep::getContent).containsExactly("볶는다");
-        assertThat(saved.getTags()).containsExactly(korean);
+        assertThat(saved.getTags()).containsExactlyInAnyOrder(korean, easy);
         verify(eventPublisher).publishEvent(new TasteSignalEvent(1L, 5L, TasteSignal.UPLOAD));
     }
 
@@ -154,6 +159,7 @@ class RecipeServiceTest {
         given(recipeRepository.findByIdAndStatus(7L, RecipeStatus.PUBLISHED)).willReturn(Optional.of(ai));
         given(userRepository.getReferenceById(1L)).willReturn(author);
         given(recipeRepository.save(any(Recipe.class))).willAnswer(inv -> withId(inv.getArgument(0), 8L));
+        given(tagService.withDifficultyTag(ai.getTags(), Difficulty.EASY)).willReturn(List.of(korean, easy));
 
         assertThat(recipeService.forkAiRecipe(1L, 7L)).isEqualTo(8L);
 
@@ -167,7 +173,7 @@ class RecipeServiceTest {
         assertThat(copy.getServings()).isEqualTo(2);
         assertThat(copy.getIngredients()).extracting(i -> i.getIngredient().getName()).containsExactly("달걀");
         assertThat(copy.getSteps()).extracting(RecipeStep::getContent).containsExactly("볶는다");
-        assertThat(copy.getTags()).containsExactly(korean);
+        assertThat(copy.getTags()).containsExactlyInAnyOrder(korean, easy);
         verify(eventPublisher).publishEvent(new TasteSignalEvent(1L, 8L, TasteSignal.UPLOAD));
 
         given(recipeRepository.findByIdAndStatus(5L, RecipeStatus.PUBLISHED)).willReturn(Optional.of(recipe(5L)));
@@ -269,6 +275,34 @@ class RecipeServiceTest {
         assertThat(recipe.getServings()).isEqualTo(2);
         assertThat(recipe.getIngredients()).hasSize(1);
         assertThat(recipe.getSteps()).extracting(RecipeStep::getContent).containsExactly("새 단계");
+        verify(tagService, never()).withDifficultyTag(any(), any());
+    }
+
+    @Test
+    @DisplayName("난이도만 바꿔도 기존 태그의 난이도 태그를 새 difficulty에 맞춘다")
+    void updateDifficultyOnlySyncsTag() {
+        Recipe recipe = recipe(5L);
+        recipe.replaceTags(List.of(korean, easy));
+        given(recipeRepository.findByIdAndStatus(5L, RecipeStatus.PUBLISHED)).willReturn(Optional.of(recipe));
+        given(tagService.withDifficultyTag(recipe.getTags(), Difficulty.HARD)).willReturn(List.of(korean, hard));
+
+        recipeService.update(1L, 5L, new RecipeUpdateRequest(null, null, Difficulty.HARD, null, null, null, null, null));
+
+        assertThat(recipe.getDifficulty()).isEqualTo(Difficulty.HARD);
+        assertThat(recipe.getTags()).containsExactlyInAnyOrder(korean, hard);
+    }
+
+    @Test
+    @DisplayName("태그를 바꾸면 요청 태그를 현재 difficulty에 맞춰 저장한다")
+    void updateTagsSyncsWithCurrentDifficulty() {
+        Recipe recipe = recipe(5L);
+        given(recipeRepository.findByIdAndStatus(5L, RecipeStatus.PUBLISHED)).willReturn(Optional.of(recipe));
+        given(tagRepository.findAllById(List.of(100L, 119L))).willReturn(List.of(korean, hard));
+        given(tagService.withDifficultyTag(List.of(korean, hard), Difficulty.EASY)).willReturn(List.of(korean, easy));
+
+        recipeService.update(1L, 5L, new RecipeUpdateRequest(null, null, null, null, null, null, null, List.of(100L, 119L)));
+
+        assertThat(recipe.getTags()).containsExactlyInAnyOrder(korean, easy);
     }
 
     @Test

@@ -18,6 +18,7 @@ import com.whattocook.recipe.domain.Recipe;
 import com.whattocook.recipe.domain.RecipeIngredient;
 import com.whattocook.recipe.domain.RecipeSource;
 import com.whattocook.recipe.domain.Tag;
+import com.whattocook.recipe.domain.TagType;
 import com.whattocook.recipe.repository.RecipeRepository;
 import com.whattocook.recipe.repository.TagRepository;
 import com.whattocook.support.TestcontainersConfiguration;
@@ -27,6 +28,7 @@ import com.whattocook.user.domain.UserExcludedIngredient;
 import com.whattocook.user.repository.UserExcludedIngredientRepository;
 import com.whattocook.user.repository.UserRepository;
 import java.util.List;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,6 +37,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -66,6 +70,8 @@ class RecipeIntegrationTest {
     private TagRepository tagRepository;
     @Autowired
     private UserExcludedIngredientRepository excludedIngredientRepository;
+    @Autowired
+    private DataSource dataSource;
 
     private User author;
     private User other;
@@ -223,6 +229,56 @@ class RecipeIntegrationTest {
                 .andExpect(jsonPath("$.items[*].id").value(contains(eggAi.getId().intValue())));
         mockMvc.perform(get("/api/recipes").param("source", "UNKNOWN"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("등록·수정 후 난이도 태그는 요청 태그와 상관없이 difficulty에 대응하는 태그 1개다")
+    void difficultyTagFollowsDifficulty() throws Exception {
+        Long korean = tagRepository.findByTypeAndName(TagType.CUISINE, "한식").orElseThrow().getId();
+        Long hard = tagRepository.findByTypeAndName(TagType.DIFFICULTY, "고급").orElseThrow().getId();
+        String created = mockMvc.perform(json(post("/api/recipes"), """
+                        {"title":"파볶음","difficulty":"EASY","cookTimeMinutes":5,"servings":1,
+                         "ingredients":[{"ingredientId":%d}],"steps":[{"content":"볶는다"}],"tagIds":[%d,%d]}"""
+                        .formatted(greenOnion.getId(), korean, hard))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(author)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long recipeId = objectMapper.readTree(created).get("recipeId").asLong();
+        mockMvc.perform(get("/api/recipes/{id}", recipeId))
+                .andExpect(jsonPath("$.tags[*].name").value(contains("한식", "초보")));
+
+        mockMvc.perform(json(patch("/api/recipes/{id}", recipeId), "{\"difficulty\":\"NORMAL\"}")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(author)))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/recipes/{id}", recipeId))
+                .andExpect(jsonPath("$.tags[*].name").value(contains("한식", "중급")));
+
+        mockMvc.perform(json(patch("/api/recipes/{id}", recipeId), "{\"tagIds\":[%d]}".formatted(hard))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(author)))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/recipes/{id}", recipeId))
+                .andExpect(jsonPath("$.tags[*].name").value(contains("중급")));
+    }
+
+    @Test
+    @DisplayName("V19 마이그레이션은 기존 레시피의 난이도 태그를 difficulty에 맞춘다")
+    void difficultyTagMigration() throws Exception {
+        Tag korean = tagRepository.findByTypeAndName(TagType.CUISINE, "한식").orElseThrow();
+        Tag easy = tagRepository.findByTypeAndName(TagType.DIFFICULTY, "초보").orElseThrow();
+        Tag normal = tagRepository.findByTypeAndName(TagType.DIFFICULTY, "중급").orElseThrow();
+        // 서비스를 거치지 않고 저장해 어긋난 기존 데이터를 만든다.
+        Recipe mismatched = recipeRepository.save(Recipe.builder().author(author).source(RecipeSource.COMMUNITY)
+                .title("어긋난 레시피").difficulty(Difficulty.HARD).cookTimeMinutes(10).servings(1)
+                .tags(List.of(korean, easy, normal)).build());
+        Recipe untagged = recipeRepository.save(listed("태그 없음", 0, null));
+
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V19__sync_recipe_difficulty_tag.sql"))
+                .execute(dataSource);
+
+        mockMvc.perform(get("/api/recipes/{id}", mismatched.getId()))
+                .andExpect(jsonPath("$.tags[*].name").value(contains("한식", "고급")));
+        mockMvc.perform(get("/api/recipes/{id}", untagged.getId()))
+                .andExpect(jsonPath("$.tags[*].name").value(contains("초보")));
     }
 
     private Recipe aiRecipe(String title, Ingredient ingredient) {
