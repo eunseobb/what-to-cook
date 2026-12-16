@@ -19,7 +19,7 @@ import java.util.stream.Stream;
 
 /**
  * 검색 결과 상위 N개에서 쓸 수 없는 상품을 거르고 기준 단위당 가격의 중앙값을 낸다.
- * 거르는 상품: 일반 상품이 아님(중고·단종·판매예정), 카테고리 불일치, 제외 단어 포함, 묶음(×3, 1kg+1kg, 세트 등),
+ * 거르는 상품: 일반 상품이 아님(중고·단종·판매예정), 카테고리 불일치, 제외 단어 포함, 묶음(×3, 1kg+1kg, 세트, 500g 2팩 등),
  * 상품명에서 기준 단위로 환산할 수 있는 용량을 찾지 못함.
  */
 final class NaverPriceCalculator {
@@ -28,6 +28,8 @@ final class NaverPriceCalculator {
     private static final Pattern TAG = Pattern.compile("<[^>]+>");
     private static final Pattern THOUSANDS_COMMA = Pattern.compile("(?<=\\d),(?=\\d{3})");
     private static final Pattern BUNDLE = Pattern.compile("[xX×*]\\s*\\d|\\d\\s*\\+\\s*\\d|묶음|세트|모음|골라|택\\s*\\d");
+    // 용량 바로 뒤 2 이상의 개수(500g 2팩): 전체 가격을 한 포장 용량으로 나누게 되므로 묶음으로 본다
+    private static final Pattern PACK_COUNT_AFTER_QUANTITY = Pattern.compile("^\\s*(\\d+)\\s*(?:개입|팩|개|봉|입)");
     private static final int SCALE = 4;
 
     private NaverPriceCalculator() {
@@ -64,6 +66,10 @@ final class NaverPriceCalculator {
         BigDecimal price = parsePositive(item.lprice());
         Matcher m = quantity.matcher(title);
         if (price == null || !m.find()) {
+            return Optional.empty();
+        }
+        Matcher pack = PACK_COUNT_AFTER_QUANTITY.matcher(title.substring(m.end()));
+        if (pack.find() && Integer.parseInt(pack.group(1)) > 1) {
             return Optional.empty();
         }
         BigDecimal amount = new BigDecimal(m.group(1)).multiply(unitFactors.get(m.group(2).toLowerCase(Locale.ROOT)));
