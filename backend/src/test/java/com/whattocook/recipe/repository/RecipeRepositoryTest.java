@@ -197,6 +197,25 @@ class RecipeRepositoryTest {
                 .extracting(Recipe::getTitle).containsExactly("AI 파달걀", "AI 땅콩조림", "AI 달걀찜");
     }
 
+    @Test
+    @DisplayName("주어진 레시피 중 사용자의 알레르기 재료가 든 레시피 ID만 찾는다 (비선호·다른 사용자 제외)")
+    void findRecipeIdsWithAllergy() {
+        Ingredient peanut = ingredientRepository.save(Ingredient.builder()
+                .name("땅콩").category(IngredientCategory.ETC).baseUnit("g").build());
+        User other = userRepository.save(new User("other@example.com", "hashed", "남"));
+        excludedIngredientRepository.save(new UserExcludedIngredient(author, peanut, ExclusionType.ALLERGY));
+        excludedIngredientRepository.save(new UserExcludedIngredient(author, greenOnion, ExclusionType.DISLIKE));
+        excludedIngredientRepository.save(new UserExcludedIngredient(other, egg, ExclusionType.ALLERGY));
+        Recipe plain = recipeRepository.save(aiRecipeWith("달걀찜", egg));
+        Recipe allergic = recipeRepository.save(aiRecipeWith("땅콩조림", egg, peanut));
+        Recipe disliked = recipeRepository.save(aiRecipeWith("파달걀", egg, greenOnion));
+        recipeRepository.flush();
+
+        assertThat(recipeRepository.findRecipeIdsWithAllergy(author.getId(),
+                List.of(plain.getId(), allergic.getId(), disliked.getId())))
+                .containsExactly(allergic.getId());
+    }
+
     private Recipe aiRecipeWith(String title, Ingredient... ingredients) {
         return Recipe.builder().source(RecipeSource.AI_GENERATED).title(title)
                 .difficulty(Difficulty.EASY).cookTimeMinutes(10).servings(1)

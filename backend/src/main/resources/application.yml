@@ -104,6 +104,10 @@ app:
     max-file-size: 5MB
   report:
     hide-threshold: 5   # 누적 신고 수가 이 값에 이르면 레시피·댓글을 숨긴다.
+  recipe-cache:
+    # 상세는 변경 시 바로 지우므로 TTL은 상한이다. 인기 목록은 지우지 않으므로 TTL만큼 늦게 반영된다.
+    detail-ttl: PT10M
+    popular-ttl: PT1M
   like:
     strategy: redis        # redis(Redis 원자 연산, 기본) | lock(비관적 락). 부하 테스트 비교용 전환 스위치
     flush-interval: PT10S  # redis 방식에서 모은 카운트를 DB(recipe.like_count)에 반영하는 주기
@@ -114,6 +118,7 @@ app:
     popularity-weight: 0.15
     candidate-limit: 200   # 일치율 상위 후보만 DB에서 가져와 점수를 매긴다(후보군 사전 축소).
     behavior-half-life: P30D  # 좋아요·저장·조회·업로드로 쌓인 태그 가중치가 절반이 되는 시간
+    snapshot-ttl: PT10M    # 첫 페이지 순위 스냅샷 보관 시간. 다음 페이지 커서가 이 스냅샷을 이어서 읽는다.
   ai:
     pool-size: 4           # LLM 호출 전용 스레드 수 (웹 요청 스레드와 격리)
     queue-capacity: 50     # 스레드가 모두 바쁠 때 대기할 작업 수. 넘치면 429

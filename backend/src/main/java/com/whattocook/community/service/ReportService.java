@@ -11,6 +11,7 @@ import com.whattocook.global.error.ErrorCode;
 import com.whattocook.recipe.domain.Recipe;
 import com.whattocook.recipe.domain.RecipeStatus;
 import com.whattocook.recipe.repository.RecipeRepository;
+import com.whattocook.recipe.service.RecipeCache;
 import com.whattocook.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -30,6 +31,7 @@ public class ReportService {
     private final CommentRepository commentRepository;
     private final UserRepository userRepository;
     private final ReportProperties reportProperties;
+    private final RecipeCache recipeCache;
 
     @Transactional
     public Long report(Long userId, ReportCreateRequest request) {
@@ -39,7 +41,10 @@ public class ReportService {
             case RECIPE -> {
                 Recipe recipe = lockPublishedRecipe(targetId);
                 checkNotOwn(recipe.isWrittenBy(userId));
-                yield recipe::hide;
+                yield () -> {
+                    recipe.hide();
+                    recipeCache.evictDetail(targetId);
+                };
             }
             case COMMENT -> {
                 Comment comment = lockVisibleComment(targetId);

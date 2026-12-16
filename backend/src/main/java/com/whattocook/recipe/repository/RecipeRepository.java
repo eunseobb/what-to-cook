@@ -18,6 +18,15 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long>, RecipeRep
 
     Optional<Recipe> findByIdAndStatus(Long id, RecipeStatus status);
 
+    /** 주어진 레시피 중 사용자의 알레르기 재료가 든 레시피 ID. 순위 스냅샷 페이지에 현재 알레르기 조건을 다시 적용할 때 쓴다. */
+    @Query(value = """
+            select distinct a.recipe_id
+            from recipe_ingredient a
+            join user_excluded_ingredient e on e.ingredient_id = a.ingredient_id
+            where a.recipe_id in (:recipeIds) and e.user_id = :userId and e.type = 'ALLERGY'
+            """, nativeQuery = true)
+    List<Long> findRecipeIdsWithAllergy(@Param("userId") Long userId, @Param("recipeIds") List<Long> recipeIds);
+
     /** 행 잠금(SELECT ... FOR UPDATE)으로 조회한다. 같은 레시피 신고를 직렬화해 누적 수를 정확히 센다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from Recipe r where r.id = :id")

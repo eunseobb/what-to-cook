@@ -2,6 +2,7 @@ package com.whattocook.recommendation.service;
 
 import com.whattocook.global.common.CursorPageResponse;
 import com.whattocook.recipe.domain.Recipe;
+import com.whattocook.recipe.domain.RecipeStatus;
 import com.whattocook.recipe.dto.RecipeSummaryResponse;
 import com.whattocook.recipe.repository.RecipeRepository;
 import com.whattocook.recommendation.dto.PersonalizedRecipeResponse;
@@ -10,6 +11,7 @@ import com.whattocook.recommendation.repository.PersonalizedRecommendationReposi
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -29,11 +31,42 @@ public class PersonalizedRecommendationService {
     private final PersonalizedRecommendationRepository personalizedRepository;
     private final RecipeRepository recipeRepository;
     private final RecommendationProperties properties;
+    private final RankingSnapshotStore snapshotStore;
 
     /**
-     * @param cursor 이전 페이지의 nextCursor (순위 오프셋, 첫 페이지는 null)
+     * 첫 페이지는 순위를 새로 매겨 스냅샷으로 저장하고, 다음 페이지는 스냅샷을 이어서 자른다({@link RankingSnapshotStore}).
+     *
+     * @param cursor 이전 페이지의 nextCursor (스냅샷 안의 순위 오프셋, 첫 페이지는 null)
      */
     public CursorPageResponse<PersonalizedRecipeResponse> recommend(Long userId, String cursor, int size) {
+        String snapshotKey = "personalized:" + userId;
+        int offset = cursor == null ? 0 : Integer.parseInt(cursor);
+        Optional<List<RankedRecipe>> snapshot = cursor == null ? Optional.empty()
+                : snapshotStore.load(snapshotKey, RankedRecipe.class);
+        List<RankedRecipe> ranked = snapshot.orElseGet(() -> score(userId));
+        boolean hasNext = ranked.size() > offset + size;
+        if (snapshot.isEmpty() && hasNext) {
+            snapshotStore.save(snapshotKey, ranked);
+        }
+
+        List<RankedRecipe> page = ranked.subList(Math.min(offset, ranked.size()), Math.min(offset + size, ranked.size()));
+        // 스냅샷 이후 삭제·숨김된 레시피는 뺀다.
+        List<Long> pageIds = page.stream().map(RankedRecipe::recipeId).toList();
+        Map<Long, Recipe> recipeById = recipeRepository.findAllById(pageIds)
+                .stream().filter(r -> r.getStatus() == RecipeStatus.PUBLISHED)
+                .collect(Collectors.toMap(Recipe::getId, Function.identity()));
+        // 스냅샷 이후 알레르기를 추가했거나 레시피 재료가 바뀌었어도 알레르기 하드 필터는 지킨다.
+        if (snapshot.isPresent() && !pageIds.isEmpty()) {
+            recipeRepository.findRecipeIdsWithAllergy(userId, pageIds).forEach(recipeById::remove);
+        }
+        List<PersonalizedRecipeResponse> items = page.stream()
+                .filter(r -> recipeById.containsKey(r.recipeId()))
+                .map(r -> new PersonalizedRecipeResponse(RecipeSummaryResponse.from(recipeById.get(r.recipeId())), r.score()))
+                .toList();
+        return new CursorPageResponse<>(items, hasNext ? String.valueOf(offset + size) : null, hasNext);
+    }
+
+    private List<RankedRecipe> score(Long userId) {
         List<TasteCandidate> candidates = personalizedRepository.findTasteCandidates(userId,
                 properties.behaviorHalfLife().toSeconds(), properties.candidateLimit());
         Map<Long, Recipe> recipeById = recipeRepository.findAllById(
@@ -44,23 +77,21 @@ public class PersonalizedRecommendationService {
         double maxTaste = present.stream().mapToDouble(TasteCandidate::getTasteScore).max().orElse(0);
         double maxLikes = present.stream().mapToInt(c -> recipeById.get(c.getRecipeId()).getLikeCount()).max().orElse(0);
 
-        List<PersonalizedRecipeResponse> ranked = present.stream()
+        return present.stream()
                 .map(c -> {
                     Recipe recipe = recipeById.get(c.getRecipeId());
                     double taste = maxTaste > 0 ? c.getTasteScore() / maxTaste : 0;
                     // 재료 기반 추천과 같이 좋아요 수는 로그로 눌러 소수 레시피가 독식하지 않게 한다.
                     double popularity = maxLikes > 0 ? Math.log1p(recipe.getLikeCount()) / Math.log1p(maxLikes) : 0;
-                    double score = taste * properties.tasteWeight() + popularity * properties.popularityWeight();
-                    return new PersonalizedRecipeResponse(RecipeSummaryResponse.from(recipe), score);
+                    return new RankedRecipe(recipe.getId(),
+                            taste * properties.tasteWeight() + popularity * properties.popularityWeight());
                 })
-                .sorted(Comparator.comparingDouble(PersonalizedRecipeResponse::score).reversed()
-                        .thenComparing(r -> r.recipe().id(), Comparator.reverseOrder()))
+                .sorted(Comparator.comparingDouble(RankedRecipe::score).reversed()
+                        .thenComparing(RankedRecipe::recipeId, Comparator.reverseOrder()))
                 .toList();
+    }
 
-        // shortcut: 커서는 순위 오프셋이라 페이지 사이에 점수가 바뀌면 중복·누락이 날 수 있다. 결과를 캐시할 때 스냅샷 키로 바꾼다.
-        int offset = cursor == null ? 0 : Integer.parseInt(cursor);
-        List<PersonalizedRecipeResponse> fetched = ranked.subList(Math.min(offset, ranked.size()),
-                Math.min(offset + size + 1, ranked.size()));
-        return CursorPageResponse.of(fetched, size, last -> String.valueOf(offset + size));
+    /** 순위 스냅샷 항목. 레시피 내용은 페이지마다 DB에서 읽는다. */
+    record RankedRecipe(long recipeId, double score) {
     }
 }

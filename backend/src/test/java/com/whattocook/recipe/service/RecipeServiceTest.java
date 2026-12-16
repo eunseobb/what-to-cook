@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.whattocook.global.common.CursorPageResponse;
@@ -24,6 +26,7 @@ import com.whattocook.recipe.domain.RecipeStep;
 import com.whattocook.recipe.domain.Tag;
 import com.whattocook.recipe.domain.TagType;
 import com.whattocook.recipe.dto.RecipeCreateRequest;
+import com.whattocook.recipe.dto.RecipeDetailResponse;
 import com.whattocook.recipe.dto.RecipeIngredientRequest;
 import com.whattocook.recipe.dto.RecipeStepRequest;
 import com.whattocook.recipe.dto.RecipeSummaryResponse;
@@ -37,6 +40,8 @@ import com.whattocook.recipe.repository.TagRepository;
 import com.whattocook.recommendation.event.TasteSignal;
 import com.whattocook.recommendation.event.TasteSignalEvent;
 import com.whattocook.user.domain.User;
+import com.whattocook.user.domain.ExclusionType;
+import com.whattocook.user.repository.UserExcludedIngredientRepository;
 import com.whattocook.user.repository.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -66,6 +71,10 @@ class RecipeServiceTest {
 
     @Mock
     private ApplicationEventPublisher eventPublisher;
+    @Mock
+    private RecipeCache recipeCache;
+    @Mock
+    private UserExcludedIngredientRepository excludedIngredientRepository;
 
     @InjectMocks
     private RecipeService recipeService;
@@ -199,6 +208,19 @@ class RecipeServiceTest {
 
         recipeService.get(5L, 1L);
         verify(eventPublisher).publishEvent(new TasteSignalEvent(1L, 5L, TasteSignal.VIEW));
+        verify(recipeCache, times(2)).putDetail(any());
+    }
+
+    @Test
+    @DisplayName("상세 캐시 히트면 DB를 조회하지 않고, 로그인 사용자의 취향 신호는 그대로 남긴다")
+    void getFromCache() {
+        RecipeDetailResponse cached = RecipeDetailResponse.from(recipe(5L));
+        given(recipeCache.getDetail(5L)).willReturn(Optional.of(cached));
+
+        assertThat(recipeService.get(5L, 1L)).isEqualTo(cached);
+        verify(recipeRepository, never()).findByIdAndStatus(any(), any());
+        verify(recipeCache, never()).putDetail(any());
+        verify(eventPublisher).publishEvent(new TasteSignalEvent(1L, 5L, TasteSignal.VIEW));
     }
 
     @Test
@@ -244,6 +266,37 @@ class RecipeServiceTest {
     }
 
     @Test
+    @DisplayName("인기순 첫 페이지는 캐시 히트면 DB를 조회하지 않고, 미스면 조회 결과를 캐시에 넣는다")
+    void listPopularCache() {
+        String key = RecipeCache.popularKey(List.of(100L), 7, null, 2);
+        CursorPageResponse<RecipeSummaryResponse> cached = new CursorPageResponse<>(List.of(), null, false);
+        given(recipeCache.getPopular(key)).willReturn(Optional.of(cached));
+
+        assertThat(recipeService.list(List.of(100L), RecipeSort.POPULAR, 7, null, null, null, 2)).isSameAs(cached);
+        verify(recipeRepository, never()).search(any(), any(), anyInt());
+
+        given(recipeCache.getPopular(key)).willReturn(Optional.empty());
+        given(recipeRepository.search(any(), eq(null), eq(3))).willReturn(List.of(recipe(9L)));
+        CursorPageResponse<RecipeSummaryResponse> page =
+                recipeService.list(List.of(100L), RecipeSort.POPULAR, 7, null, null, null, 2);
+        verify(recipeCache).putPopular(key, page);
+    }
+
+    @Test
+    @DisplayName("알레르기 재료가 있는 사용자, 다음 페이지, 최신순은 인기 목록 캐시를 쓰지 않는다")
+    void listPopularCacheSkipped() {
+        given(excludedIngredientRepository.existsByUserIdAndType(3L, ExclusionType.ALLERGY)).willReturn(true);
+        given(recipeRepository.search(any(), any(), anyInt())).willReturn(List.of());
+
+        recipeService.list(null, RecipeSort.POPULAR, null, null, 3L, null, 2);
+        recipeService.list(null, RecipeSort.POPULAR, null, null, null, "4_2026-11-20T09:30:15_8", 2);
+        recipeService.list(null, RecipeSort.LATEST, null, null, null, null, 2);
+
+        verify(recipeCache, never()).getPopular(any());
+        verify(recipeCache, never()).putPopular(any(), any());
+    }
+
+    @Test
     @DisplayName("정렬과 맞지 않거나 깨진 커서는 잘못된 입력으로 거절한다")
     void listInvalidCursor() {
         assertThatThrownBy(() -> recipeService.list(null, RecipeSort.POPULAR, null, null, null, "8", 2))
@@ -269,6 +322,7 @@ class RecipeServiceTest {
         assertThat(recipe.getServings()).isEqualTo(2);
         assertThat(recipe.getIngredients()).hasSize(1);
         assertThat(recipe.getSteps()).extracting(RecipeStep::getContent).containsExactly("새 단계");
+        verify(recipeCache).evictDetail(5L);
     }
 
     @Test
@@ -298,6 +352,7 @@ class RecipeServiceTest {
 
         assertThat(recipe.getStatus()).isEqualTo(RecipeStatus.DELETED);
         verify(recipeRepository, never()).delete(any());
+        verify(recipeCache).evictDetail(5L);
     }
 
     private static RecipeCreateRequest createRequest(List<RecipeIngredientRequest> ingredients) {

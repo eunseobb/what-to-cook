@@ -2,6 +2,8 @@ package com.whattocook.user.demo;
 
 import com.whattocook.ai.service.AiRateLimiter;
 import com.whattocook.global.config.StorageProperties;
+import com.whattocook.recipe.service.RecipeCache;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -20,6 +22,7 @@ class DemoAccountDataResetter implements DemoAccountResetter {
     private final S3Client storage;
     private final StorageProperties storageProperties;
     private final AiRateLimiter aiRateLimiter;
+    private final RecipeCache recipeCache;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -48,8 +51,10 @@ class DemoAccountDataResetter implements DemoAccountResetter {
 
     private void deleteCommunityData(long userId) {
         // Block concurrent writes targeting an owned recipe or parent comment before collecting its dependencies.
-        jdbc.sql("SELECT id FROM recipe WHERE author_id = :userId ORDER BY id FOR UPDATE")
+        List<Long> ownedRecipeIds = jdbc.sql("SELECT id FROM recipe WHERE author_id = :userId ORDER BY id FOR UPDATE")
                 .param("userId", userId).query(Long.class).list();
+        // Deleted recipes must not stay readable from the detail cache; eviction runs after commit.
+        recipeCache.evictDetail(ownedRecipeIds);
         jdbc.sql("""
                 SELECT id FROM comment WHERE user_id = :userId
                     OR recipe_id IN (SELECT id FROM recipe WHERE author_id = :userId)

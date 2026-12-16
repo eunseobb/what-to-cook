@@ -6,6 +6,7 @@ import com.whattocook.global.error.BusinessException;
 import com.whattocook.global.error.ErrorCode;
 import com.whattocook.recipe.domain.RecipeStatus;
 import com.whattocook.recipe.repository.RecipeRepository;
+import com.whattocook.recipe.service.RecipeCache;
 import com.whattocook.recommendation.event.TasteSignal;
 import com.whattocook.recommendation.event.TasteSignalEvent;
 import com.whattocook.user.repository.UserRepository;
@@ -43,6 +44,7 @@ public class RedisRecipeLikeService implements RecipeLikeService {
     private final StringRedisTemplate redisTemplate;
     private final TransactionTemplate transactionTemplate;
     private final ApplicationEventPublisher eventPublisher;
+    private final RecipeCache recipeCache;
 
     // Redis 증감은 트랜잭션 마지막에 한다: Redis가 실패하면 좋아요 행도 롤백돼 카운트와 어긋나지 않는다.
     @Override
@@ -90,6 +92,8 @@ public class RedisRecipeLikeService implements RecipeLikeService {
         }));
         // shortcut: DB 커밋 뒤 이 DEL이 실패하면 다음 주기에 같은 증감이 한 번 더 더해진다, 정확도가 더 중요해지면 반영 이력 키로 멱등하게 바꾼다.
         redisTemplate.delete(FLUSHING_KEY);
+        // 상세 캐시의 좋아요 수를 DB에 반영된 값으로 맞춘다.
+        recipeCache.evictDetail(deltas.keySet().stream().map(id -> Long.valueOf((String) id)).toList());
         log.debug("좋아요 카운트 반영: {}건", deltas.size());
     }
 

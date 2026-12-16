@@ -13,6 +13,7 @@ import com.whattocook.global.error.ErrorCode;
 import com.whattocook.global.security.JwtProperties;
 import com.whattocook.global.security.JwtTokenProvider;
 import com.whattocook.global.security.JwtTokenProvider.AccessToken;
+import com.whattocook.recipe.service.RecipeCache;
 import com.whattocook.user.dto.TokenResponse;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -413,7 +414,7 @@ class DemoLoginIntegrationTest {
 
     private static DemoAccountDataResetter dataResetter(S3Client storage) {
         return new DemoAccountDataResetter(JdbcClient.create(demoDataSource), storage, storageProperties(),
-                new AiRateLimiter(redis, null));
+                new AiRateLimiter(redis, null), mock(RecipeCache.class));
     }
 
     private static StorageProperties storageProperties() {

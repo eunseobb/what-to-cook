@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
@@ -14,9 +15,11 @@ import com.whattocook.community.repository.RecipeLikeRepository;
 import com.whattocook.global.error.ErrorCode;
 import com.whattocook.recipe.domain.RecipeStatus;
 import com.whattocook.recipe.repository.RecipeRepository;
+import com.whattocook.recipe.service.RecipeCache;
 import com.whattocook.recommendation.event.TasteSignal;
 import com.whattocook.recommendation.event.TasteSignalEvent;
 import com.whattocook.user.repository.UserRepository;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,6 +57,8 @@ class RedisRecipeLikeServiceTest {
 
     @Mock
     private ApplicationEventPublisher eventPublisher;
+    @Mock
+    private RecipeCache recipeCache;
 
     @InjectMocks
     private RedisRecipeLikeService service;
@@ -122,6 +127,7 @@ class RedisRecipeLikeServiceTest {
         verify(recipeRepository).addLikeCount(5L, 3);
         verify(recipeRepository, never()).addLikeCount(6L, 0);
         verify(redisTemplate).delete(RedisRecipeLikeService.FLUSHING_KEY);
+        verify(recipeCache).evictDetail(argThat((List<Long> ids) -> ids.containsAll(List.of(5L, 6L))));
     }
 
     @Test

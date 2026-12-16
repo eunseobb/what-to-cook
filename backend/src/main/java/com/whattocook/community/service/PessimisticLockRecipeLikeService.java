@@ -7,6 +7,7 @@ import com.whattocook.global.error.ErrorCode;
 import com.whattocook.recipe.domain.Recipe;
 import com.whattocook.recipe.domain.RecipeStatus;
 import com.whattocook.recipe.repository.RecipeRepository;
+import com.whattocook.recipe.service.RecipeCache;
 import com.whattocook.recommendation.event.TasteSignal;
 import com.whattocook.recommendation.event.TasteSignalEvent;
 import com.whattocook.user.repository.UserRepository;
@@ -30,6 +31,7 @@ public class PessimisticLockRecipeLikeService implements RecipeLikeService {
     private final RecipeLikeRepository recipeLikeRepository;
     private final UserRepository userRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final RecipeCache recipeCache;
 
     @Override
     public void like(Long userId, Long recipeId) {
@@ -39,6 +41,7 @@ public class PessimisticLockRecipeLikeService implements RecipeLikeService {
         }
         recipeLikeRepository.save(new RecipeLike(userRepository.getReferenceById(userId), recipe));
         recipe.increaseLikeCount();
+        recipeCache.evictDetail(recipeId);
         eventPublisher.publishEvent(new TasteSignalEvent(userId, recipeId, TasteSignal.LIKE));
     }
 
@@ -49,6 +52,7 @@ public class PessimisticLockRecipeLikeService implements RecipeLikeService {
             throw new BusinessException(ErrorCode.LIKE_NOT_FOUND);
         }
         recipe.decreaseLikeCount();
+        recipeCache.evictDetail(recipeId);
     }
 
     private Recipe lockPublished(Long recipeId) {
