@@ -19,6 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class IngredientRequestService {
 
+    /** normalized_name VARCHAR(30). 요청 DTO의 @Size(max = 30)과 같은 한도. */
+    static final int MAX_NAME_LENGTH = 30;
+
     private final IngredientNormalizationService normalizationService;
     private final IngredientRequestRepository ingredientRequestRepository;
     private final IngredientRequestRateLimiter rateLimiter;
@@ -30,11 +33,16 @@ public class IngredientRequestService {
             Ingredient ingredient = matched.get(0);
             return IngredientRequestResponse.existing(ingredient.getId(), ingredient.getName());
         }
+        // 소문자 변환이 문자를 늘릴 수 있어(İ → i̇) 원본 @Size와 별도로, 한도를 차감하기 전에 정규화 이름 길이를 본다.
+        String normalized = Ingredient.normalize(name);
+        if (normalized.codePointCount(0, normalized.length()) > MAX_NAME_LENGTH) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
+        }
         // 마스터 조회는 세지 않고, 저장을 시도하는 요청만 센다(중복 요청 포함).
         if (!rateLimiter.tryAcquire(userId)) {
             throw new BusinessException(ErrorCode.INGREDIENT_REQUEST_RATE_LIMITED);
         }
-        ingredientRequestRepository.insertIfAbsent(userId, name.strip(), Ingredient.normalize(name));
+        ingredientRequestRepository.insertIfAbsent(userId, name.strip(), normalized);
         return IngredientRequestResponse.requested();
     }
 }

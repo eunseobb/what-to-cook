@@ -64,6 +64,18 @@ class IngredientRequestServiceTest {
     }
 
     @Test
+    @DisplayName("정규화하며 30자를 넘게 된 이름은 한도를 차감하기 전에 C001(400)로 거절한다")
+    void normalizedNameTooLong() {
+        String name = "İ".repeat(30); // 원본 30자, 소문자 변환 후 60자
+        given(normalizationService.normalize(any())).willReturn(new IngredientNormalizationResult(List.of(), List.of(name)));
+
+        assertThatExceptionOfType(BusinessException.class)
+                .isThrownBy(() -> service.request(1L, name))
+                .satisfies(e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT_VALUE));
+        verifyNoInteractions(rateLimiter, ingredientRequestRepository);
+    }
+
+    @Test
     @DisplayName("한도를 넘으면 I001로 거절하고 저장하지 않는다")
     void rateLimited() {
         given(normalizationService.normalize(any())).willReturn(new IngredientNormalizationResult(List.of(), List.of("고수")));
