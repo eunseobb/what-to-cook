@@ -105,11 +105,10 @@ public class RecipeService {
 
     /**
      * 게시 중인 레시피만 캐시에 들어가므로 캐시 히트는 곧 게시 상태다.
-     * SUPPORTS: 캐시 히트에서는 DB 커넥션을 잡지 않고, 미스에서는 영속성 컨텍스트가 열려 있어 지연 로딩이 된다.
+     * 취향 신호 리스너가 커밋 뒤(@TransactionalEventListener)에 돌므로 캐시 히트도 트랜잭션 안에서 발행한다.
      *
      * @param userId 로그인 사용자면 상세 조회를 취향 신호로 남긴다. 비로그인은 null
      */
-    @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
     public RecipeDetailResponse get(Long recipeId, Long userId) {
         RecipeDetailResponse response = recipeCache.getDetail(recipeId).orElseGet(() -> {
             RecipeDetailResponse loaded = RecipeDetailResponse.from(findPublished(recipeId));
