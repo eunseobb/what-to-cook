@@ -24,6 +24,7 @@ ext {
     set('jjwtVersion', '0.12.7')
     set('resilience4jVersion', '2.3.0')
     set('awsSdkVersion', '2.35.11')
+    set('shedlockVersion', '6.9.2')
 }
 
 dependencyManagement {
@@ -67,6 +68,10 @@ dependencies {
     // Resilience (타임아웃, 재시도, 서킷 브레이커, Rate Limit)
     implementation "io.github.resilience4j:resilience4j-spring-boot3:${resilience4jVersion}"
     implementation 'org.springframework.boot:spring-boot-starter-aop'
+
+    // 분산 락 (다중 인스턴스에서 배치 중복 실행 방지)
+    implementation "net.javacrumbs.shedlock:shedlock-spring:${shedlockVersion}"
+    implementation "net.javacrumbs.shedlock:shedlock-provider-jdbc-template:${shedlockVersion}"
 
     // API 문서
     implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui:${springdocVersion}"

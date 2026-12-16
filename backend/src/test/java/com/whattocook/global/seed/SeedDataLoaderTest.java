@@ -12,6 +12,7 @@ import com.whattocook.ingredient.repository.IngredientRepository;
 import com.whattocook.price.domain.IngredientPrice;
 import com.whattocook.price.domain.PriceSource;
 import com.whattocook.price.repository.IngredientPriceRepository;
+import com.whattocook.price.repository.IngredientPriceSearchMappingRepository;
 import com.whattocook.recipe.domain.Recipe;
 import com.whattocook.recipe.domain.RecipeIngredient;
 import com.whattocook.recipe.domain.RecipeSource;
@@ -53,6 +54,9 @@ class SeedDataLoaderTest {
     private IngredientPriceRepository ingredientPriceRepository;
 
     @Autowired
+    private IngredientPriceSearchMappingRepository priceSearchMappingRepository;
+
+    @Autowired
     private EntityManager em;
 
     @Test
@@ -92,6 +96,8 @@ class SeedDataLoaderTest {
             assertThat(p.getSource()).isEqualTo(PriceSource.MANUAL);
             assertThat(p.getReferencedAt()).isNotNull();
         });
+
+        assertThat(priceSearchMappingRepository.findAllEnabledWithIngredient()).isNotEmpty();
     }
 
     @Test
@@ -203,6 +209,7 @@ class SeedDataLoaderTest {
 
     private SeedDataLoader loader(S3Client s3) {
         return new SeedDataLoader(ingredientRepository, recipeRepository, tagRepository, ingredientPriceRepository,
+                priceSearchMappingRepository,
                 new StorageProperties(null, null, "bucket", null, null, "http://storage.test/bucket", null, null), s3);
     }
 }

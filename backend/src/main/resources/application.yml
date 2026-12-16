@@ -121,6 +121,18 @@ app:
     rate-limit:            # 사용자별 LLM 호출 한도 (Redis). 캐시 히트는 세지 않는다. 넘치면 429(AI006)
       max-requests: 10
       window: PT1H
+  price:
+    naver:
+      # 네이버 쇼핑 검색 API(F4). 키는 환경변수로만 넣는다. 비어 있으면 수집을 건너뛴다.
+      client-id: ${NAVER_CLIENT_ID:}
+      client-secret: ${NAVER_CLIENT_SECRET:}
+      search-uri: https://openapi.naver.com/v1/search/shop.json
+      cron: "0 0 6,18 * * *"        # 06:00, 18:00 (Asia/Seoul)
+      display: 20                   # 재료마다 상위 N개 상품으로 중앙값을 낸다.
+      max-ingredients-per-run: 500  # 하루 2회 × 500 = 1,000회. 일일 호출 한도(25,000회) 안에 둔다.
+      request-interval: 200ms       # 호출 간격 (초당 10회 한도 대비 여유)
+      min-samples: 3                # 필터를 통과한 상품이 이보다 적으면 저장하지 않는다.
+      max-change-rate: 0.5          # 직전 값 대비 ±50%를 넘으면 저장을 보류한다.
   oauth:
     # 소셜 로그인(F6-2). 키와 콜백 주소는 환경변수로만 넣는다. 비어 있는 제공자는 A007 에러로 거절한다.
     kakao:

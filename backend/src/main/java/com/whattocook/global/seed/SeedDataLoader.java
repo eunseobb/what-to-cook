@@ -7,8 +7,10 @@ import com.whattocook.ingredient.domain.Ingredient;
 import com.whattocook.ingredient.domain.IngredientCategory;
 import com.whattocook.ingredient.repository.IngredientRepository;
 import com.whattocook.price.domain.IngredientPrice;
+import com.whattocook.price.domain.IngredientPriceSearchMapping;
 import com.whattocook.price.domain.PriceSource;
 import com.whattocook.price.repository.IngredientPriceRepository;
+import com.whattocook.price.repository.IngredientPriceSearchMappingRepository;
 import com.whattocook.recipe.domain.Difficulty;
 import com.whattocook.recipe.domain.Recipe;
 import com.whattocook.recipe.domain.RecipeIngredient;
@@ -63,12 +65,14 @@ public class SeedDataLoader implements ApplicationRunner {
     static final String INGREDIENTS = "seed/ingredients.csv";
     static final String RECIPES = "seed/recipes.json";
     static final String PRICES = "seed/ingredient-prices.csv";
+    static final String PRICE_SEARCH_MAPPINGS = "seed/ingredient-price-search-mappings.csv";
     static final String SEED_IMAGE_PREFIX = "seed/";
 
     private final IngredientRepository ingredientRepository;
     private final RecipeRepository recipeRepository;
     private final TagRepository tagRepository;
     private final IngredientPriceRepository ingredientPriceRepository;
+    private final IngredientPriceSearchMappingRepository priceSearchMappingRepository;
     private final StorageProperties storageProperties;
     private final S3Client s3Client;
 
@@ -110,6 +114,15 @@ public class SeedDataLoader implements ApplicationRunner {
                     .map(row -> toPrice(row, ingredientByName)).toList();
             ingredientPriceRepository.saveAll(prices);
             log.info("seed: ingredient prices {}", prices.size());
+        }
+
+        if (priceSearchMappingRepository.count() == 0) {
+            List<IngredientPriceSearchMapping> mappings = readCsv(PRICE_SEARCH_MAPPINGS).stream()
+                    .map(row -> new IngredientPriceSearchMapping(find(ingredientByName, row[0], PRICE_SEARCH_MAPPINGS),
+                            row[1], emptyToNull(row[2]), emptyToNull(row[3])))
+                    .toList();
+            priceSearchMappingRepository.saveAll(mappings);
+            log.info("seed: ingredient price search mappings {}", mappings.size());
         }
     }
 
@@ -160,6 +173,10 @@ public class SeedDataLoader implements ApplicationRunner {
         BigDecimal perBaseUnit = new BigDecimal(row[1]).divide(new BigDecimal(row[2]), 4, RoundingMode.HALF_UP);
         return new IngredientPrice(find(ingredientByName, row[0], PRICES), perBaseUnit,
                 LocalDate.parse(row[3]).atStartOfDay(), PriceSource.MANUAL);
+    }
+
+    private static String emptyToNull(String value) {
+        return value.isBlank() ? null : value;
     }
 
     private static List<String> split(String value) {
