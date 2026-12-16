@@ -117,6 +117,9 @@ app:
   ai:
     pool-size: 4           # LLM 호출 전용 스레드 수 (웹 요청 스레드와 격리)
     queue-capacity: 50     # 스레드가 모두 바쁠 때 대기할 작업 수. 넘치면 429
+    # 대기열 최대 대기 시간. 넘으면 LLM을 부르지 않고 AI004로 끝낸다.
+    # 전체 대기 상한 ≈ queue-timeout + LLM 호출(timelimiter 30s × retry 3회 + 백오프 1.5s) ≈ 112s. 프론트 폴링 한도(120s) 안에 둔다.
+    queue-timeout: PT20S
     job-ttl: PT10M         # 폴링용 작업 상태 보관 시간 (Redis)
     in-flight-ttl: PT3M    # 같은 재료 집합 동시 요청을 한 번의 생성으로 묶는 락의 최대 유지 시간. 생성이 끝나면 바로 푼다
     rate-limit:            # 사용자별 LLM 호출 한도 (Redis). 캐시 히트는 세지 않는다. 넘치면 429(AI006)

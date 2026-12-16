@@ -72,6 +72,9 @@ class AiRecipeServiceTest {
     @Mock
     private AiRateLimiter rateLimiter;
 
+    private static final AiRecipeProperties PROPERTIES = new AiRecipeProperties(1, 0, Duration.ofSeconds(20),
+            Duration.ofMinutes(10), Duration.ofMinutes(3), new AiRecipeProperties.RateLimit(10, Duration.ofHours(1)));
+
     /** 제출된 작업을 바로 실행하지 않고 모아 두었다가 테스트에서 실행한다. */
     private final List<Runnable> submitted = new ArrayList<>();
     @Mock
@@ -88,7 +91,7 @@ class AiRecipeServiceTest {
     @BeforeEach
     void setUp() {
         service = new AiRecipeService(normalizationService, recipeRepository, excludedIngredientRepository,
-                aiRecipeClient, draftValidator, jobStore, rateLimiter, submitted::add, demoSessions);
+                aiRecipeClient, draftValidator, jobStore, rateLimiter, PROPERTIES, submitted::add, demoSessions);
     }
 
     private void givenOwnedEgg() {
@@ -168,7 +171,7 @@ class AiRecipeServiceTest {
     @DisplayName("스레드 풀이 가득 차면 작업을 FAILED로 남기고 429로 거절한다")
     void rejected() {
         service = new AiRecipeService(normalizationService, recipeRepository, excludedIngredientRepository,
-                aiRecipeClient, draftValidator, jobStore, rateLimiter, task -> {
+                aiRecipeClient, draftValidator, jobStore, rateLimiter, PROPERTIES, task -> {
             throw new RejectedExecutionException();
         }, demoSessions);
         given(recipeRepository.findAllByIngredientSetHashAndSourceAndStatusOrderByIdAsc(any(), any(), any()))

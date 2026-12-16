@@ -55,13 +55,14 @@ public class AiRecipeService {
     private final AiRecipeDraftValidator draftValidator;
     private final AiRecipeJobStore jobStore;
     private final AiRateLimiter rateLimiter;
+    private final AiRecipeProperties properties;
     private final Executor executor;
     private final ObjectProvider<DemoSessionService> demoSessions;
 
     public AiRecipeService(IngredientNormalizationService normalizationService, RecipeRepository recipeRepository,
                            UserExcludedIngredientRepository excludedIngredientRepository, AiRecipeClient aiRecipeClient,
                            AiRecipeDraftValidator draftValidator, AiRecipeJobStore jobStore, AiRateLimiter rateLimiter,
-                           @Qualifier(AiRecipeExecutorConfig.EXECUTOR) Executor executor,
+                           AiRecipeProperties properties, @Qualifier(AiRecipeExecutorConfig.EXECUTOR) Executor executor,
                            ObjectProvider<DemoSessionService> demoSessions) {
         this.normalizationService = normalizationService;
         this.recipeRepository = recipeRepository;
@@ -70,6 +71,7 @@ public class AiRecipeService {
         this.draftValidator = draftValidator;
         this.jobStore = jobStore;
         this.rateLimiter = rateLimiter;
+        this.properties = properties;
         this.executor = executor;
         this.demoSessions = demoSessions;
     }
@@ -105,20 +107,33 @@ public class AiRecipeService {
             abandon(jobId, userId, hash, demoSessionId);
             throw new RetryAfterException(ErrorCode.AI_RATE_LIMITED, rateLimiter.retryAfter(userId));
         }
+        long enqueuedAt = System.nanoTime();
         try {
-            executor.execute(() -> {
-                try {
-                    generate(jobId, userId, owned, hash, demoSessionId);
-                } finally {
-                    jobStore.releaseInFlight(hash, jobId);
-                }
-            });
+            executor.execute(() -> runQueued(enqueuedAt, jobId, userId, owned, hash, demoSessionId));
         } catch (RejectedExecutionException e) {
             rateLimiter.refund(userId);
             abandon(jobId, userId, hash, demoSessionId);
             throw new RetryAfterException(ErrorCode.TOO_MANY_REQUESTS, QUEUE_FULL_RETRY_AFTER);
         }
         return AiRecommendationResponse.pending(jobId);
+    }
+
+    /**
+     * 대기열에서 꺼낸 작업을 실행한다. TimeLimiter는 LLM 호출만 재므로, 대기열에서 queue-timeout을 넘겨 기다렸으면
+     * LLM을 부르지 않고 타임아웃으로 끝내 전체 대기 시간을 묶는다. 끝나면 같은 해시의 생성 락을 푼다.
+     */
+    void runQueued(long enqueuedAt, UUID jobId, Long userId, List<Ingredient> owned, String hash, UUID demoSessionId) {
+        try {
+            if (System.nanoTime() - enqueuedAt > properties.queueTimeout().toNanos()) {
+                log.warn("AI 생성 대기열 대기 시간 초과");
+                rateLimiter.refund(userId);
+                recordFailure(jobId, userId, ErrorCode.AI_TIMEOUT, demoSessionId);
+                return;
+            }
+            generate(jobId, userId, owned, hash, demoSessionId);
+        } finally {
+            jobStore.releaseInFlight(hash, jobId);
+        }
     }
 
     /** 생성을 시작하지 못한 작업을 끝낸다. 그새 함께 폴링하던 요청은 다시 요청하라는 실패(C007)를 본다. */
