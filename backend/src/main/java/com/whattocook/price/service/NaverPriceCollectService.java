@@ -32,6 +32,7 @@ public class NaverPriceCollectService {
     private final IngredientPriceRepository priceRepository;
     private final NaverShoppingClient client;
     private final NaverShoppingProperties properties;
+    private final IngredientPriceCache priceCache;
 
     public CollectResult collect(LocalDateTime referencedAt) {
         if (!properties.isConfigured()) {
@@ -78,6 +79,7 @@ public class NaverPriceCollectService {
             }
             priceRepository.save(new IngredientPrice(mapping.getIngredient(), price.get(), referencedAt,
                     PriceSource.NAVER_SHOPPING));
+            priceCache.put(ingredientId, price.get(), PriceSource.NAVER_SHOPPING, referencedAt);
             return Outcome.SAVED;
         } catch (RestClientException | DataAccessException e) {
             log.warn("가격 수집 실패: ingredientId={}, error={}", ingredientId, e.getMessage());
