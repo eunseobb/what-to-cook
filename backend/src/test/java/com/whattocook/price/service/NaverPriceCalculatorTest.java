@@ -50,6 +50,7 @@ class NaverPriceCalculatorTest {
                 item("양파 500g 2팩", "100"),
                 item("양파 1kg 3개입", "100"),
                 item("양파 1kg 10봉", "100"),
+                item("양파 1kg 99999999999개", "100"),
                 item("양파 선물 세트 1kg", "100"),
                 item("양파즙 1L", "100"),
                 new NaverShoppingItem("양파 1kg", "100", "식품", "가공식품", "소스", null, "1"),

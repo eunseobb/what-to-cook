@@ -69,7 +69,8 @@ final class NaverPriceCalculator {
             return Optional.empty();
         }
         Matcher pack = PACK_COUNT_AFTER_QUANTITY.matcher(title.substring(m.end()));
-        if (pack.find() && Integer.parseInt(pack.group(1)) > 1) {
+        // int 범위를 넘는 숫자도 예외 없이 비교한다. 상품 하나 때문에 배치 전체가 멈추면 안 된다.
+        if (pack.find() && new BigDecimal(pack.group(1)).compareTo(BigDecimal.ONE) > 0) {
             return Optional.empty();
         }
         BigDecimal amount = new BigDecimal(m.group(1)).multiply(unitFactors.get(m.group(2).toLowerCase(Locale.ROOT)));
