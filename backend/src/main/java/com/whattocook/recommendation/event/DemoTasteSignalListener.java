@@ -15,10 +15,13 @@ class DemoTasteSignalListener {
 
     private final TasteWeightRepository repository;
     private final RecommendationProperties properties;
+    private final ViewSignalDailyLimiter viewSignalDailyLimiter;
 
     /** Apply the event while the originating request still holds its account lock. */
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     void on(TasteSignalEvent event) {
-        TasteSignalListener.persist(event, repository, properties);
+        if (viewSignalDailyLimiter.shouldApply(event)) {
+            TasteSignalListener.persist(event, repository, properties);
+        }
     }
 }

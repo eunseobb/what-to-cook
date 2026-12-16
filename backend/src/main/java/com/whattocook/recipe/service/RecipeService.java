@@ -101,7 +101,6 @@ public class RecipeService {
     public RecipeDetailResponse get(Long recipeId, Long userId) {
         RecipeDetailResponse response = RecipeDetailResponse.from(findPublished(recipeId));
         if (userId != null) {
-            // shortcut: 같은 레시피를 다시 열 때마다 더한다, 새로고침 남용이 보이면 사용자·레시피별로 하루 1회만 센다.
             eventPublisher.publishEvent(new TasteSignalEvent(userId, recipeId, TasteSignal.VIEW));
         }
         return response;
