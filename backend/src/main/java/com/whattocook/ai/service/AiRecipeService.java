@@ -101,27 +101,35 @@ public class AiRecipeService {
             return AiRecommendationResponse.pending(inFlight);
         }
 
-        // 재사용 조회 뒤 락을 얻기 전에 앞선 작업이 저장을 끝내고 락을 풀었을 수 있다. 그 결과가 있으면 다시 생성하지 않는다.
-        List<Recipe> savedMeanwhile = findReusable(hash);
-        if (!savedMeanwhile.isEmpty()) {
-            jobStore.save(jobId, new Job(userId, AiRecipeJobStatus.COMPLETED,
-                    savedMeanwhile.stream().map(Recipe::getId).toList(), null, demoSessionId));
-            jobStore.releaseInFlight(inFlightKey(hash, demoSessionId), jobId);
-            return completed(jobId, userId, savedMeanwhile);
-        }
-
-        // 실제로 LLM을 부르는 캐시 미스만 센다.
-        if (!rateLimiter.tryAcquire(userId)) {
-            abandon(jobId, userId, hash, demoSessionId);
-            throw new RetryAfterException(ErrorCode.AI_RATE_LIMITED, rateLimiter.retryAfter(userId));
-        }
-        long enqueuedAt = System.nanoTime();
+        // 큐에 넘기기 전에 실패하면 실행될 작업이 없으니, 작업을 실패로 끝내고 락을 풀어 같은 재료 요청이 락 만료까지 묶이지 않게 한다.
         try {
-            executor.execute(() -> runQueued(enqueuedAt, jobId, userId, owned, hash, demoSessionId));
-        } catch (RejectedExecutionException e) {
-            rateLimiter.refund(userId);
-            abandon(jobId, userId, hash, demoSessionId);
-            throw new RetryAfterException(ErrorCode.TOO_MANY_REQUESTS, QUEUE_FULL_RETRY_AFTER);
+            // 재사용 조회 뒤 락을 얻기 전에 앞선 작업이 저장을 끝내고 락을 풀었을 수 있다. 그 결과가 있으면 다시 생성하지 않는다.
+            List<Recipe> savedMeanwhile = findReusable(hash);
+            if (!savedMeanwhile.isEmpty()) {
+                jobStore.save(jobId, new Job(userId, AiRecipeJobStatus.COMPLETED,
+                        savedMeanwhile.stream().map(Recipe::getId).toList(), null, demoSessionId));
+                jobStore.releaseInFlight(inFlightKey(hash, demoSessionId), jobId);
+                return completed(jobId, userId, savedMeanwhile);
+            }
+
+            // 실제로 LLM을 부르는 캐시 미스만 센다.
+            if (!rateLimiter.tryAcquire(userId)) {
+                throw new RetryAfterException(ErrorCode.AI_RATE_LIMITED, rateLimiter.retryAfter(userId));
+            }
+            long enqueuedAt = System.nanoTime();
+            try {
+                executor.execute(() -> runQueued(enqueuedAt, jobId, userId, owned, hash, demoSessionId));
+            } catch (RejectedExecutionException e) {
+                rateLimiter.refund(userId);
+                throw new RetryAfterException(ErrorCode.TOO_MANY_REQUESTS, QUEUE_FULL_RETRY_AFTER);
+            }
+        } catch (RuntimeException e) {
+            try {
+                abandon(jobId, userId, hash, demoSessionId);
+            } catch (RuntimeException cleanup) {
+                e.addSuppressed(cleanup);
+            }
+            throw e;
         }
         return AiRecommendationResponse.pending(jobId);
     }

@@ -46,6 +46,7 @@ import java.util.concurrent.RejectedExecutionException;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.ObjectProvider;
 import org.junit.jupiter.api.DisplayName;
+import org.springframework.dao.QueryTimeoutException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -262,6 +263,23 @@ class AiRecipeServiceTest {
         assertThat(response.status()).isEqualTo(AiRecipeJobStatus.COMPLETED);
         assertThat(response.recipes()).extracting(r -> r.id()).containsExactly(100L);
         verify(jobStore).save(jobId, new Job(1L, AiRecipeJobStatus.COMPLETED, List.of(100L)));
+        verify(jobStore).releaseInFlight(hash, jobId);
+        verify(rateLimiter, never()).tryAcquire(any());
+        assertThat(submitted).isEmpty();
+    }
+
+    @Test
+    @DisplayName("락을 얻은 뒤 재조회가 실패하면 작업을 FAILED로 남기고 락을 풀고 예외를 그대로 던진다")
+    void recheckFailsAfterClaim() {
+        givenOwnedEgg();
+        given(recipeRepository.findAllByIngredientSetHashAndSourceAndStatusOrderByIdAsc(any(), any(), any()))
+                .willReturn(List.of())
+                .willThrow(new QueryTimeoutException("db down"));
+        given(jobStore.create(any())).willReturn(jobId);
+        given(jobStore.claimInFlight(hash, jobId)).willReturn(jobId);
+
+        assertThatThrownBy(() -> service.request(1L, List.of("계란"))).isInstanceOf(QueryTimeoutException.class);
+        verify(jobStore).save(jobId, Job.failed(1L, ErrorCode.TOO_MANY_REQUESTS));
         verify(jobStore).releaseInFlight(hash, jobId);
         verify(rateLimiter, never()).tryAcquire(any());
         assertThat(submitted).isEmpty();
