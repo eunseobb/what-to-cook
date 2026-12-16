@@ -4,6 +4,7 @@ import com.whattocook.price.domain.PriceSource;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Map;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
@@ -32,6 +33,22 @@ public class IngredientPriceCache {
                     "referencedAt", referencedAt.toString()));
         } catch (DataAccessException e) {
             log.warn("가격 캐시 갱신 실패: ingredientId={}, error={}", ingredientId, e.getMessage());
+        }
+    }
+
+    /** 캐시에 없거나 Redis를 읽지 못하면(값이 깨진 경우 포함) 빈 값을 준다. 호출 쪽이 DB 최신값으로 대신한다. */
+    public Optional<PriceSnapshot> get(Long ingredientId) {
+        try {
+            Map<Object, Object> hash = redisTemplate.opsForHash().entries(KEY_PREFIX + ingredientId);
+            if (hash.isEmpty()) {
+                return Optional.empty();
+            }
+            return Optional.of(new PriceSnapshot(new BigDecimal((String) hash.get("pricePerBaseUnit")),
+                    PriceSource.valueOf((String) hash.get("source")),
+                    LocalDateTime.parse((String) hash.get("referencedAt"))));
+        } catch (RuntimeException e) {
+            log.warn("가격 캐시 조회 실패: ingredientId={}, error={}", ingredientId, e.getMessage());
+            return Optional.empty();
         }
     }
 }
