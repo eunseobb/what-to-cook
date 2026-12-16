@@ -82,6 +82,9 @@ class PersonalizedRecommendationServiceTest {
         return entity;
     }
 
-    private record Candidate(Long getRecipeId, double getTasteScore) implements TasteCandidate {
+    private record Candidate(Long getRecipeId, double getTasteScore, boolean getDisliked) implements TasteCandidate {
+        Candidate(Long recipeId, double tasteScore) {
+            this(recipeId, tasteScore, false);
+        }
     }
 }
