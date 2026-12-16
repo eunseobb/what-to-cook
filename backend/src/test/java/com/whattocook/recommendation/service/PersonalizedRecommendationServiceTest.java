@@ -1,6 +1,7 @@
 package com.whattocook.recommendation.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.BDDMockito.given;
 
 import com.whattocook.global.common.CursorPageResponse;
@@ -37,7 +38,7 @@ class PersonalizedRecommendationServiceTest {
     @BeforeEach
     void setUp() {
         service = new PersonalizedRecommendationService(personalizedRepository, recipeRepository,
-                new RecommendationProperties(0.6, 0.25, 0.15, 200, Duration.ofDays(30)));
+                new RecommendationProperties(0.6, 0.25, 0.15, 200, Duration.ofDays(30), 0.3));
         given(personalizedRepository.findTasteCandidates(1L, Duration.ofDays(30).toSeconds(), 200)).willReturn(List.of(
                 new Candidate(1L, 1.5), new Candidate(3L, 0.75), new Candidate(2L, 0)));
         given(recipeRepository.findAllById(List.of(1L, 3L, 2L))).willReturn(List.of(
@@ -54,6 +55,20 @@ class PersonalizedRecommendationServiceTest {
         assertThat(page.items()).extracting(PersonalizedRecipeResponse::score)
                 .containsExactly(0.25, 0.15, 0.125);
         assertThat(page.hasNext()).isFalse();
+    }
+
+    @Test
+    @DisplayName("비선호 재료가 든 레시피는 같은 조건의 다른 레시피보다 뒤에 오고 목록에는 남는다")
+    void dislikePenalty() {
+        given(personalizedRepository.findTasteCandidates(1L, Duration.ofDays(30).toSeconds(), 200)).willReturn(List.of(
+                new Candidate(1L, 1.0, true), new Candidate(3L, 1.0, false), new Candidate(2L, 0)));
+
+        CursorPageResponse<PersonalizedRecipeResponse> page = service.recommend(1L, null, 20);
+
+        // 1과 3은 취향·인기도가 같고 1만 비선호 재료가 들었다. 감점된 1은 인기 레시피 2보다도 뒤에 온다.
+        assertThat(page.items()).extracting(r -> r.recipe().id()).containsExactly(3L, 2L, 1L);
+        // 취향 1 × 0.25 - 감점 0.3
+        assertThat(page.items().get(2).score()).isCloseTo(-0.05, within(1e-9));
     }
 
     @Test
@@ -82,6 +97,9 @@ class PersonalizedRecommendationServiceTest {
         return entity;
     }
 
-    private record Candidate(Long getRecipeId, double getTasteScore) implements TasteCandidate {
+    private record Candidate(Long getRecipeId, double getTasteScore, boolean getDisliked) implements TasteCandidate {
+        Candidate(Long recipeId, double tasteScore) {
+            this(recipeId, tasteScore, false);
+        }
     }
 }

@@ -13,6 +13,7 @@ public interface RecommendationRepository extends Repository<Recipe, Long> {
      * 보유 재료가 하나라도 들어간 게시 중인 레시피를 일치율 순으로 추린다(후보군 사전 축소).
      * 커뮤니티 레시피와, 누군가 좋아요·저장한 AI 레시피(사람이 한 번 검증한 것으로 본다)가 대상이다.
      * 기본 양념은 일치·필요 재료 수에서 빼고, 사용자의 알레르기 재료가 든 레시피는 제외한다.
+     * 비선호 재료는 거르지 않고 포함 여부(disliked)만 돌려줘 서비스에서 감점한다(F3-3).
      * 태그를 주면 그 태그를 모두 가진 레시피만 남긴다(AND). 후보 수 제한 전에 걸러야 태그 결과가 잘리지 않는다.
      * 보유 재료 → 레시피 탐색은 recipe_ingredient(ingredient_id, recipe_id) 인덱스만으로 끝난다.
      *
@@ -22,7 +23,11 @@ public interface RecommendationRepository extends Repository<Recipe, Long> {
     @Query(value = """
             select ri.recipe_id as recipeId,
                    sum(case when ri.ingredient_id in (:ownedIds) then 1 else 0 end) as matchedCount,
-                   count(*) as requiredCount
+                   count(*) as requiredCount,
+                   exists (select 1
+                           from recipe_ingredient d
+                           join user_excluded_ingredient e on e.ingredient_id = d.ingredient_id
+                           where d.recipe_id = ri.recipe_id and e.user_id = :userId and e.type = 'DISLIKE') as disliked
             from recipe_ingredient ri
             join ingredient i on i.id = ri.ingredient_id
             join recipe r on r.id = ri.recipe_id
@@ -58,5 +63,7 @@ public interface RecommendationRepository extends Repository<Recipe, Long> {
         long getMatchedCount();
 
         long getRequiredCount();
+
+        boolean getDisliked();
     }
 }

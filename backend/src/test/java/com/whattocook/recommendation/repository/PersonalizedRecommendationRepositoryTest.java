@@ -115,6 +115,20 @@ class PersonalizedRecommendationRepositoryTest {
     }
 
     @Test
+    @DisplayName("비선호 재료가 든 레시피는 빼지 않고 disliked로 표시한다")
+    void dislikedIngredient() {
+        Ingredient onion = ingredient("양파");
+        excludedIngredientRepository.save(new UserExcludedIngredient(user, onion, ExclusionType.DISLIKE));
+        Recipe disliked = recipe("양파 한식", RecipeSource.COMMUNITY, List.of(korean), onion);
+        Recipe plain = recipe("달걀 한식", RecipeSource.COMMUNITY, List.of(korean), egg);
+        em.flush();
+
+        assertThat(repository.findTasteCandidates(user.getId(), HALF_LIFE, 10))
+                .extracting(TasteCandidate::getRecipeId, TasteCandidate::getDisliked)
+                .containsExactly(tuple(plain.getId(), false), tuple(disliked.getId(), true));
+    }
+
+    @Test
     @DisplayName("후보 수 제한만큼만 가져온다")
     void limit() {
         Recipe both = recipe("매운 한식", RecipeSource.COMMUNITY, List.of(korean, spicy), egg);

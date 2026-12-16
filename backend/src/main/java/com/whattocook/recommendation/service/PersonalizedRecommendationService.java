@@ -17,7 +17,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 재료 입력 없는 "내 취향 추천". 점수 = 취향 점수 × w2 + 인기도 × w3 (가중치는 재료 기반 추천 설정을 그대로 쓴다).
+ * 재료 입력 없는 "내 취향 추천". 점수 = 취향 점수 × w2 + 인기도 × w3 - 비선호 재료 포함 여부 × w_dislike
+ * (가중치는 재료 기반 추천 설정을 그대로 쓴다).
  * 취향·인기도는 후보 안에서 최댓값으로 나눠 0~1로 맞춘다. 알레르기 재료는 후보 조회에서 하드 필터로 뺀다.
  * 취향 점수에는 온보딩 선호 태그와 행동 기반 가중치(F3-2)가 함께 들어간다.
  */
@@ -50,7 +51,8 @@ public class PersonalizedRecommendationService {
                     double taste = maxTaste > 0 ? c.getTasteScore() / maxTaste : 0;
                     // 재료 기반 추천과 같이 좋아요 수는 로그로 눌러 소수 레시피가 독식하지 않게 한다.
                     double popularity = maxLikes > 0 ? Math.log1p(recipe.getLikeCount()) / Math.log1p(maxLikes) : 0;
-                    double score = taste * properties.tasteWeight() + popularity * properties.popularityWeight();
+                    double score = taste * properties.tasteWeight() + popularity * properties.popularityWeight()
+                            - (c.getDisliked() ? properties.dislikeWeight() : 0);
                     return new PersonalizedRecipeResponse(RecipeSummaryResponse.from(recipe), score);
                 })
                 .sorted(Comparator.comparingDouble(PersonalizedRecipeResponse::score).reversed()

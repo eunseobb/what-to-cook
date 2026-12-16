@@ -60,7 +60,7 @@ class RecommendationServiceTest {
     void setUp() {
         recommendationService = new RecommendationService(normalizationService, recommendationRepository,
                 recipeRepository, tasteWeightRepository,
-                new RecommendationProperties(0.6, 0.25, 0.15, 200, Duration.ofDays(30)));
+                new RecommendationProperties(0.6, 0.25, 0.15, 200, Duration.ofDays(30), 0.3));
     }
 
     @Test
@@ -77,6 +77,22 @@ class RecommendationServiceTest {
         assertThat(page.items().get(0).matchRate()).isEqualTo(0.5);
         assertThat(page.items().get(1).score()).isCloseTo(0.6, within(1e-9));
         assertThat(page.hasNext()).isFalse();
+    }
+
+    @Test
+    @DisplayName("비선호 재료가 든 레시피는 같은 조건의 다른 레시피보다 뒤에 오고 목록에는 남는다")
+    void dislikePenalty() {
+        given(recommendationRepository.findMatchCandidates(1L, List.of(10L), List.of(), 0, 200)).willReturn(List.of(
+                new Candidate(2L, 2, 2, true), new Candidate(1L, 2, 2, false)));
+        given(recipeRepository.findAllById(List.of(2L, 1L))).willReturn(List.of(
+                recipe(1L, 0, List.of()), recipe(2L, 0, List.of())));
+
+        CursorPageResponse<RecommendedRecipeResponse> page = recommendationService.recommend(1L,
+                new RecommendationQuery(List.of(10L), List.of(), null, null));
+
+        assertThat(page.items()).extracting(r -> r.recipe().id()).containsExactly(1L, 2L);
+        // 일치율 1 × 0.6 - 감점 0.3
+        assertThat(page.items().get(1).score()).isCloseTo(0.3, within(1e-9));
     }
 
     @Test
@@ -147,7 +163,11 @@ class RecommendationServiceTest {
         return entity;
     }
 
-    private record Candidate(Long getRecipeId, long getMatchedCount, long getRequiredCount) implements MatchCandidate {
+    private record Candidate(Long getRecipeId, long getMatchedCount, long getRequiredCount, boolean getDisliked)
+            implements MatchCandidate {
+        Candidate(Long recipeId, long matchedCount, long requiredCount) {
+            this(recipeId, matchedCount, requiredCount, false);
+        }
     }
 
     private record Weight(Long getTagId, double getWeight) implements TagWeight {
