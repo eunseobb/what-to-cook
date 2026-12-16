@@ -39,7 +39,7 @@ class OpenAiRecipeClientTest {
 
     private static final String JSON = """
             {"recipes":[{"title":"달걀볶음밥","difficulty":"EASY","cookTimeMinutes":15,"servings":1,
-              "ingredients":[{"name":"달걀","quantity":2,"unit":"개"}],"steps":["달걀을 푼다","밥과 볶는다"]}]}
+              "ingredients":[{"name":"달걀","quantity":2,"unit":"개"}],"steps":["달걀을 푼다","밥과 볶는다"],"tags":["한식","간편식"]}]}
             """;
 
     private final ChatModel chatModel = mock(ChatModel.class);
@@ -72,6 +72,7 @@ class OpenAiRecipeClientTest {
             assertThat(d.difficulty()).isEqualTo(Difficulty.EASY);
             assertThat(d.ingredients()).singleElement().satisfies(i -> assertThat(i.quantity()).isEqualByComparingTo("2"));
             assertThat(d.steps()).hasSize(2);
+            assertThat(d.tags()).containsExactly("한식", "간편식");
         });
 
         ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
@@ -85,7 +86,7 @@ class OpenAiRecipeClientTest {
         Map<String, Object> recipe = (Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>)
                 schema.get("properties")).get("recipes")).get("items");
         assertThat((List<String>) recipe.get("required"))
-                .containsExactlyInAnyOrder("title", "difficulty", "cookTimeMinutes", "servings", "ingredients", "steps");
+                .containsExactlyInAnyOrder("title", "difficulty", "cookTimeMinutes", "servings", "ingredients", "steps", "tags");
     }
 
     @Test

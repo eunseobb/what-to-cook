@@ -92,7 +92,7 @@ class AiRecommendationIntegrationTest {
         given(aiRecipeClient.generate(anyList())).willReturn(List.of(new AiRecipeDraft("달걀양파볶음", Difficulty.EASY, 10, 1,
                 List.of(new AiRecipeDraft.Item("달걀", new BigDecimal("2"), "개"),
                         new AiRecipeDraft.Item("양파", new BigDecimal("100"), "g")),
-                List.of("양파를 썬다", "달걀과 볶는다"))));
+                List.of("양파를 썬다", "달걀과 볶는다"), List.of())));
 
         String body = mockMvc.perform(request(user, "{\"ingredients\":[\"계란\",\"양파\"]}"))
                 .andExpect(status().isAccepted())

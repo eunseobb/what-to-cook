@@ -95,7 +95,7 @@ class AiRecipeDraftValidatorTest {
     }
 
     private static AiRecipeDraft draft(String title, int servings, AiRecipeDraft.Item... items) {
-        return new AiRecipeDraft(title, Difficulty.EASY, 10, servings, Arrays.asList(items), List.of("조리한다"));
+        return new AiRecipeDraft(title, Difficulty.EASY, 10, servings, Arrays.asList(items), List.of("조리한다"), List.of());
     }
 
     private static AiRecipeDraft.Item item(String name, String quantity, String unit) {
