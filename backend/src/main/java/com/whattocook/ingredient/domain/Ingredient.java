@@ -19,6 +19,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -80,6 +81,20 @@ public class Ingredient extends BaseTimeEntity {
         if (unitConversions != null) {
             this.unitConversions.putAll(unitConversions);
         }
+    }
+
+    /**
+     * 레시피 분량을 기준 단위 수량으로 환산한다 (예: 대파 0.5대 → 50g).
+     * 분량이 없거나("약간") 환산표에 없는 단위면 빈 값을 준다.
+     */
+    public Optional<BigDecimal> toBaseUnitAmount(BigDecimal quantity, String unit) {
+        if (quantity == null || unit == null) {
+            return Optional.empty();
+        }
+        if (unit.equals(baseUnit)) {
+            return Optional.of(quantity);
+        }
+        return Optional.ofNullable(unitConversions.get(unit)).map(quantity::multiply);
     }
 
     /** 매칭용 정규화: 공백 제거 + 소문자. 별칭 저장과 입력 조회에 같은 규칙을 쓴다. */
