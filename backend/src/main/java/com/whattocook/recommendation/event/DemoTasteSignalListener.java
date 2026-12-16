@@ -1,5 +1,6 @@
 package com.whattocook.recommendation.event;
 
+import com.whattocook.global.security.DemoSessionIdentity;
 import com.whattocook.recommendation.repository.TasteWeightRepository;
 import com.whattocook.recommendation.service.RecommendationProperties;
 import lombok.RequiredArgsConstructor;
@@ -15,10 +16,14 @@ class DemoTasteSignalListener {
 
     private final TasteWeightRepository repository;
     private final RecommendationProperties properties;
+    private final ViewSignalDailyLimiter viewSignalDailyLimiter;
 
     /** Apply the event while the originating request still holds its account lock. */
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     void on(TasteSignalEvent event) {
-        TasteSignalListener.persist(event, repository, properties);
+        // BEFORE_COMMIT이라 요청 스레드에서 실행되어 현재 demo 세션을 읽을 수 있다.
+        if (viewSignalDailyLimiter.shouldApply(event, DemoSessionIdentity.current())) {
+            TasteSignalListener.persist(event, repository, properties);
+        }
     }
 }

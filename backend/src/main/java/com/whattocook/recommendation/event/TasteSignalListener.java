@@ -21,12 +21,15 @@ public class TasteSignalListener {
 
     private final TasteWeightRepository tasteWeightRepository;
     private final RecommendationProperties properties;
+    private final ViewSignalDailyLimiter viewSignalDailyLimiter;
 
     @Async(TasteSignalExecutorConfig.EXECUTOR)
     @TransactionalEventListener
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void on(TasteSignalEvent event) {
-        persist(event, tasteWeightRepository, properties);
+        if (viewSignalDailyLimiter.shouldApply(event)) {
+            persist(event, tasteWeightRepository, properties);
+        }
     }
 
     static void persist(TasteSignalEvent event, TasteWeightRepository repository, RecommendationProperties properties) {
