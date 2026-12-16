@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { errorMessage } from '../../api/client'
-import { createComment, fetchComments, type CommentItem } from '../../api/community'
-import type { CursorPage } from '../../api/recipe'
+import { createComment, fetchComments, type CommentItem, type CommentPage } from '../../api/community'
 import { ReportButton } from './ReportButton'
 import './community.css'
 
@@ -102,11 +101,12 @@ function CommentRow({ comment, reply = false, onReply }: CommentRowProps) {
 export function CommentSection({ recipeId }: { recipeId: number }) {
   const [comments, setComments] = useState<CommentItem[]>([])
   const [nextCursor, setNextCursor] = useState<string | null>(null)
+  const [totalCount, setTotalCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [replyTo, setReplyTo] = useState<number | null>(null)
 
-  const applyPage = useCallback((page: CursorPage<CommentItem>, append: boolean) => {
+  const applyPage = useCallback((page: CommentPage, append: boolean) => {
     // 등록하며 먼저 붙여 둔 내 댓글은 늦게 온 첫 페이지가 덮어쓰지 않게 뒤에 남기고, '더 보기'로 다시 오면 거른다
     setComments((prev) => {
       if (!append) {
@@ -117,6 +117,7 @@ export function CommentSection({ recipeId }: { recipeId: number }) {
       return [...prev, ...page.items.filter((c) => !seen.has(c.id))]
     })
     setNextCursor(page.hasNext ? page.nextCursor : null)
+    setTotalCount(page.totalCount)
     setError(null)
   }, [])
 
@@ -144,26 +145,26 @@ export function CommentSection({ recipeId }: { recipeId: number }) {
 
   async function submit(content: string, parentId?: number) {
     try {
-      const id = await createComment(recipeId, content, parentId)
-      // 오래된 순 목록이라 첫 페이지를 다시 받으면 새 댓글이 안 보일 수 있어, 응답 id로 목록·스레드 끝에 바로 붙인다.
-      // shortcut: 등록 응답에 작성자 정보가 없어 작성자를 '나'로 표시한다, 새로고침하면 실제 닉네임이 보인다
+      const { commentId: id, authorId, authorNickname } = await createComment(recipeId, content, parentId)
+      // 오래된 순 목록이라 첫 페이지를 다시 받으면 새 댓글이 안 보일 수 있어, 응답으로 목록·스레드 끝에 바로 붙인다.
       const mine: CommentItem = {
         id,
         content,
-        authorId: null,
-        authorNickname: '나',
+        authorId,
+        authorNickname,
         deleted: false,
         hidden: false,
         createdAt: new Date().toISOString(),
         replies: [],
       }
-      // 등록 응답보다 먼저 온 목록에 이미 있으면 실제 닉네임이 담긴 조회 항목을 그대로 둔다
+      // 등록 응답보다 먼저 온 목록에 이미 있으면 조회 항목을 그대로 둔다
       const add = (list: CommentItem[]) => (list.some((c) => c.id === id) ? list : [...list, mine])
       setComments((prev) =>
         parentId === undefined
           ? add(prev)
           : prev.map((c) => (c.id === parentId ? { ...c, replies: add(c.replies) } : c)),
       )
+      setTotalCount((n) => n + 1)
       setReplyTo(null)
       return true
     } catch (e) {
@@ -172,13 +173,10 @@ export function CommentSection({ recipeId }: { recipeId: number }) {
     }
   }
 
-  // shortcut: 목록 API에 전체 댓글 수가 없어 지금까지 불러온 댓글·대댓글 수를 보여준다
-  const count = comments.reduce((sum, c) => sum + 1 + c.replies.length, 0)
-
   return (
     <section className="comments" aria-labelledby="comments-title">
       <h2 id="comments-title" className="comments__title">
-        댓글 {count}
+        댓글 {totalCount}
       </h2>
       <CommentForm placeholder="댓글을 남겨 주세요" onSubmit={(content) => submit(content)} />
       {error && (

@@ -18,6 +18,16 @@ export interface CommentItem {
   replies: CommentItem[]
 }
 
+/** 백엔드 CommentPageResponse. totalCount는 삭제·숨김을 뺀 댓글·대댓글 수. */
+export type CommentPage = CursorPage<CommentItem> & { totalCount: number }
+
+/** 백엔드 CommentCreateResponse. */
+export interface CommentCreated {
+  commentId: number
+  authorId: number
+  authorNickname: string
+}
+
 export type ReportTargetType = 'RECIPE' | 'COMMENT'
 
 type RecipePath = { path: { recipeId: number } }
@@ -38,12 +48,12 @@ type CommunityPaths = {
   '/api/recipes/{recipeId}/comments': {
     get: {
       parameters: RecipePath & { query?: { cursor?: string; size?: number } }
-      responses: { 200: { content: { 'application/json': CursorPage<CommentItem> } } }
+      responses: { 200: { content: { 'application/json': CommentPage } } }
     }
     post: {
       parameters: RecipePath
       requestBody: { content: { 'application/json': { content: string; parentId?: number } } }
-      responses: { 201: { content: { 'application/json': { commentId: number } } } }
+      responses: { 201: { content: { 'application/json': CommentCreated } } }
     }
   }
   '/api/reports': {
@@ -90,7 +100,7 @@ export async function setBookmark(recipeId: number, on: boolean) {
 }
 
 /** 최상위 댓글을 오래된 순으로 커서 페이지 조회한다. 대댓글은 replies에 붙어 온다. */
-export async function fetchComments(recipeId: number, cursor?: string): Promise<CursorPage<CommentItem>> {
+export async function fetchComments(recipeId: number, cursor?: string): Promise<CommentPage> {
   const { data, error, response } = await client.GET('/api/recipes/{recipeId}/comments', {
     params: { path: { recipeId }, query: { cursor, size: 20 } },
   })
@@ -98,14 +108,14 @@ export async function fetchComments(recipeId: number, cursor?: string): Promise<
   return data!
 }
 
-/** parentId가 있으면 대댓글. */
-export async function createComment(recipeId: number, content: string, parentId?: number) {
+/** parentId가 있으면 대댓글. 새 댓글 id와 작성자 정보를 돌려준다. */
+export async function createComment(recipeId: number, content: string, parentId?: number): Promise<CommentCreated> {
   const { data, error, response } = await client.POST('/api/recipes/{recipeId}/comments', {
     params: { path: { recipeId } },
     body: { content, parentId },
   })
   throwIfFailed(response, error, '댓글을 등록하지 못했어요')
-  return data!.commentId
+  return data!
 }
 
 export async function report(targetType: ReportTargetType, targetId: number) {
