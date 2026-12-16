@@ -1,54 +1,19 @@
-import type { Client } from 'openapi-fetch'
-import { api } from './client'
-import type { RecipeSummary, TagResponse } from './recipe'
+import { api, type Schemas } from './client'
+import type { CursorPage, RecipeSummary } from './recipe'
 
-// 백엔드 응답과 같은 모양.
-// shortcut: 손으로 맞춘 타입과 경로다. schema.d.ts가 OpenAPI로 생성되면(npm run gen:api) paths·components['schemas']로 바꾼다.
+export type { CursorPage }
 
 /** 자동완성·ID 조회 결과. 별칭으로 찾아도 표준 재료를 준다. */
-export interface IngredientOption {
-  id: number
-  name: string
-}
+export type IngredientOption = Schemas['IngredientAutocompleteResponse']
 
-export interface RecommendedRecipe {
-  recipe: RecipeSummary
-  /** 재료 일치율 0~1 (기본 양념 제외) */
-  matchRate: number
-}
+/** matchRate: 재료 일치율 0~1 (기본 양념 제외) */
+export type RecommendedRecipe = Omit<Schemas['RecommendedRecipeResponse'], 'recipe'> & { recipe: RecipeSummary }
 
-export interface CursorPage<T> {
-  items: T[]
-  nextCursor: string | null
-  hasNext: boolean
-}
-
+/** 백엔드 ErrorResponse. springdoc이 @RestControllerAdvice 응답을 스펙에 넣지 않아 여기 둔다. */
 export interface ErrorResponse {
   code: string
   message: string
 }
-
-type Get<Query, Result> = {
-  get: {
-    parameters: { query: Query }
-    responses: {
-      200: { headers: Record<string, unknown>; content: { 'application/json': Result } }
-      default: { headers: Record<string, unknown>; content: { 'application/json': ErrorResponse } }
-    }
-  }
-}
-
-interface SearchPaths {
-  '/api/ingredients/autocomplete': Get<{ q: string }, IngredientOption[]>
-  '/api/ingredients': Get<{ id: number[] }, IngredientOption[]>
-  '/api/tags': Get<Record<string, never>, TagResponse[]>
-  '/api/recommendations': Get<
-    { ingredient: number[]; tag?: number[]; cursor?: string },
-    CursorPage<RecommendedRecipe>
-  >
-}
-
-const client = api as unknown as Client<SearchPaths>
 
 /** API 오류. status 401이면 로그인이 필요하다. code는 백엔드 ErrorCode(예: AI006)다. */
 export class ApiError extends Error {
@@ -71,12 +36,16 @@ export async function unwrap<T>(
 }
 
 export const autocompleteIngredients = (q: string, signal?: AbortSignal) =>
-  unwrap(client.GET('/api/ingredients/autocomplete', { params: { query: { q } }, signal }))
+  unwrap(api.GET('/api/ingredients/autocomplete', { params: { query: { q } }, signal }))
 
 export const getIngredients = (ids: number[]) =>
-  unwrap(client.GET('/api/ingredients', { params: { query: { id: ids } } }))
+  unwrap(api.GET('/api/ingredients', { params: { query: { id: ids } } }))
 
-export const getTags = () => unwrap(client.GET('/api/tags', { params: { query: {} } }))
+export const getTags = () => unwrap(api.GET('/api/tags'))
 
-export const recommendByIngredients = (ingredient: number[], tag: number[], cursor?: string) =>
-  unwrap(client.GET('/api/recommendations', { params: { query: { ingredient, tag, cursor } } }))
+export const recommendByIngredients = (
+  ingredient: number[],
+  tag: number[],
+  cursor?: string,
+): Promise<CursorPage<RecommendedRecipe>> =>
+  unwrap(api.GET('/api/recommendations', { params: { query: { ingredient, tag, cursor } } }))
