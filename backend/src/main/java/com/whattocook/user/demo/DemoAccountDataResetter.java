@@ -2,6 +2,7 @@ package com.whattocook.user.demo;
 
 import com.whattocook.ai.service.AiRateLimiter;
 import com.whattocook.global.config.StorageProperties;
+import com.whattocook.ingredient.service.IngredientRequestRateLimiter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -20,6 +21,7 @@ class DemoAccountDataResetter implements DemoAccountResetter {
     private final S3Client storage;
     private final StorageProperties storageProperties;
     private final AiRateLimiter aiRateLimiter;
+    private final IngredientRequestRateLimiter ingredientRequestRateLimiter;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -29,6 +31,7 @@ class DemoAccountDataResetter implements DemoAccountResetter {
         execute("DELETE FROM user_excluded_ingredient WHERE user_id = :userId", userId);
         execute("DELETE FROM user_behavior_tag_weight WHERE user_id = :userId", userId);
         execute("DELETE FROM demo_upload_ticket WHERE user_id = :userId", userId);
+        execute("DELETE FROM ingredient_request WHERE user_id = :userId", userId);
 
         // The session is already revoked; ticket uploads and reset take the same slot lock.
         // A storage failure leaves the database changes and pool transition uncommitted.
@@ -44,6 +47,7 @@ class DemoAccountDataResetter implements DemoAccountResetter {
             }
         }
         aiRateLimiter.clear(userId);
+        ingredientRequestRateLimiter.clear(userId);
     }
 
     private void deleteCommunityData(long userId) {
