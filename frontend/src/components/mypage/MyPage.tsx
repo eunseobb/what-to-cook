@@ -97,7 +97,7 @@ function MyRecipeGrid({ tab }: { tab: (typeof TABS)[number] }) {
       .then((page) => {
         if (id !== requestId.current) return
         setRecipes((prev) => (cursor ? [...prev, ...page.items] : page.items))
-        setNextCursor(page.hasNext ? page.nextCursor : null)
+        setNextCursor(page.hasNext ? (page.nextCursor ?? null) : null)
       })
       .catch((e: Error) => id === requestId.current && setError(e.message))
       .finally(() => id === requestId.current && setLoading(false))
