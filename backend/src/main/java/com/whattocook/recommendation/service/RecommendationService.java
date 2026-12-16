@@ -77,9 +77,14 @@ public class RecommendationService {
 
         List<RankedRecipe> page = ranked.subList(Math.min(offset, ranked.size()), Math.min(offset + size, ranked.size()));
         // 스냅샷 이후 삭제·숨김된 레시피는 뺀다.
-        Map<Long, Recipe> recipeById = recipeRepository.findAllById(page.stream().map(RankedRecipe::recipeId).toList())
+        List<Long> pageIds = page.stream().map(RankedRecipe::recipeId).toList();
+        Map<Long, Recipe> recipeById = recipeRepository.findAllById(pageIds)
                 .stream().filter(r -> r.getStatus() == RecipeStatus.PUBLISHED)
                 .collect(Collectors.toMap(Recipe::getId, Function.identity()));
+        // 스냅샷 이후 알레르기를 추가했거나 레시피 재료가 바뀌었어도 알레르기 하드 필터는 지킨다.
+        if (snapshot.isPresent() && userId != null && !pageIds.isEmpty()) {
+            recipeRepository.findRecipeIdsWithAllergy(userId, pageIds).forEach(recipeById::remove);
+        }
         List<RecommendedRecipeResponse> items = page.stream()
                 .filter(r -> recipeById.containsKey(r.recipeId()))
                 .map(r -> new RecommendedRecipeResponse(RecipeSummaryResponse.from(recipeById.get(r.recipeId())),

@@ -114,6 +114,23 @@ class RecommendationServiceTest {
     }
 
     @Test
+    @DisplayName("스냅샷 페이지에서도 현재 알레르기 재료가 든 레시피는 뺀다")
+    @SuppressWarnings("unchecked")
+    void snapshotPageAppliesCurrentAllergy() {
+        givenCandidates();
+        ArgumentCaptor<List<RecommendationService.RankedRecipe>> saved = ArgumentCaptor.forClass(List.class);
+        CursorPageResponse<RecommendedRecipeResponse> first =
+                recommendationService.recommend(1L, new RecommendationRequest(List.of("계란"), null, 2));
+        verify(snapshotStore).save(eq("ingredient:1:10:"), saved.capture());
+        given(snapshotStore.load("ingredient:1:10:", RecommendationService.RankedRecipe.class))
+                .willReturn(Optional.of(saved.getValue()));
+        given(recipeRepository.findRecipeIdsWithAllergy(1L, List.of(3L))).willReturn(List.of(3L));
+
+        assertThat(recommendationService.recommend(1L, new RecommendationRequest(List.of("계란"), first.nextCursor(), 2))
+                .items()).isEmpty();
+    }
+
+    @Test
     @DisplayName("스냅샷이 만료됐으면 순위를 새로 매겨 같은 오프셋부터 주고, 삭제·숨김된 레시피는 뺀다")
     void paginateWithoutSnapshot() {
         givenCandidates();

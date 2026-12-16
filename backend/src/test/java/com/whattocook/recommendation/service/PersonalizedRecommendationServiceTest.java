@@ -91,6 +91,20 @@ class PersonalizedRecommendationServiceTest {
         assertThat(second.hasNext()).isFalse();
     }
 
+    @Test
+    @DisplayName("스냅샷 페이지에서도 현재 알레르기 재료가 든 레시피는 뺀다")
+    @SuppressWarnings("unchecked")
+    void snapshotPageAppliesCurrentAllergy() {
+        ArgumentCaptor<List<PersonalizedRecommendationService.RankedRecipe>> saved = ArgumentCaptor.forClass(List.class);
+        CursorPageResponse<PersonalizedRecipeResponse> first = service.recommend(1L, null, 2);
+        verify(snapshotStore).save(eq("personalized:1"), saved.capture());
+        given(snapshotStore.load("personalized:1", PersonalizedRecommendationService.RankedRecipe.class))
+                .willReturn(Optional.of(saved.getValue()));
+        given(recipeRepository.findRecipeIdsWithAllergy(1L, List.of(3L))).willReturn(List.of(3L));
+
+        assertThat(service.recommend(1L, first.nextCursor(), 2).items()).isEmpty();
+    }
+
     private Recipe recipe(Long id, int likeCount) {
         Recipe recipe = withId(Recipe.builder()
                 .author(user).source(RecipeSource.COMMUNITY).title("레시피" + id)
