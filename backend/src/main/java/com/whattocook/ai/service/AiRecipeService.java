@@ -84,8 +84,7 @@ public class AiRecipeService {
         }
         String hash = IngredientSetHash.of(owned.stream().map(Ingredient::getId).toList());
 
-        List<Recipe> reused = recipeRepository.findAllByIngredientSetHashAndSourceAndStatusOrderByIdAsc(
-                hash, RecipeSource.AI_GENERATED, RecipeStatus.PUBLISHED);
+        List<Recipe> reused = findReusable(hash);
         if (!reused.isEmpty()) {
             UUID jobId = jobStore.create(new Job(userId, AiRecipeJobStatus.COMPLETED,
                     reused.stream().map(Recipe::getId).toList(), null, demoSessionId));
@@ -94,12 +93,21 @@ public class AiRecipeService {
 
         // 작업을 먼저 만들어 두어, 락을 건 직후 함께 폴링하는 요청이 없는 작업을 보지 않게 한다.
         UUID jobId = jobStore.create(new Job(userId, AiRecipeJobStatus.PENDING, List.of(), null, demoSessionId));
-        UUID inFlight = jobStore.claimInFlight(hash, jobId);
+        UUID inFlight = jobStore.claimInFlight(inFlightKey(hash, demoSessionId), jobId);
         if (!inFlight.equals(jobId)) {
             // 같은 재료 집합을 이미 생성 중이다. LLM을 다시 부르지 않고 한도도 세지 않은 채 그 작업을 함께 폴링한다.
             jobStore.delete(jobId);
             jobStore.addViewer(inFlight, userId, demoSessionId);
             return AiRecommendationResponse.pending(inFlight);
+        }
+
+        // 재사용 조회 뒤 락을 얻기 전에 앞선 작업이 저장을 끝내고 락을 풀었을 수 있다. 그 결과가 있으면 다시 생성하지 않는다.
+        List<Recipe> savedMeanwhile = findReusable(hash);
+        if (!savedMeanwhile.isEmpty()) {
+            jobStore.save(jobId, new Job(userId, AiRecipeJobStatus.COMPLETED,
+                    savedMeanwhile.stream().map(Recipe::getId).toList(), null, demoSessionId));
+            jobStore.releaseInFlight(inFlightKey(hash, demoSessionId), jobId);
+            return completed(jobId, userId, savedMeanwhile);
         }
 
         // 실제로 LLM을 부르는 캐시 미스만 센다.
@@ -132,14 +140,27 @@ public class AiRecipeService {
             }
             generate(jobId, userId, owned, hash, demoSessionId);
         } finally {
-            jobStore.releaseInFlight(hash, jobId);
+            jobStore.releaseInFlight(inFlightKey(hash, demoSessionId), jobId);
         }
     }
 
     /** 생성을 시작하지 못한 작업을 끝낸다. 그새 함께 폴링하던 요청은 다시 요청하라는 실패(C007)를 본다. */
     private void abandon(UUID jobId, Long userId, String hash, UUID demoSessionId) {
         jobStore.save(jobId, Job.failed(userId, ErrorCode.TOO_MANY_REQUESTS, demoSessionId));
-        jobStore.releaseInFlight(hash, jobId);
+        jobStore.releaseInFlight(inFlightKey(hash, demoSessionId), jobId);
+    }
+
+    private List<Recipe> findReusable(String hash) {
+        return recipeRepository.findAllByIngredientSetHashAndSourceAndStatusOrderByIdAsc(
+                hash, RecipeSource.AI_GENERATED, RecipeStatus.PUBLISHED);
+    }
+
+    /**
+     * 생성 락 키. demo 작업의 결과 기록은 시작한 세션이 살아 있을 때만 되므로(persistForSession),
+     * demo 요청은 세션별로 락을 두어 다른 세션의 작업에 합류해 PENDING에 묶이지 않게 한다.
+     */
+    private static String inFlightKey(String hash, UUID demoSessionId) {
+        return demoSessionId == null ? hash : hash + ":" + demoSessionId;
     }
 
     public AiRecommendationResponse getJob(Long userId, UUID jobId) {

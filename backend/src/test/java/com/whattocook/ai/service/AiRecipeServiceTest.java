@@ -247,6 +247,54 @@ class AiRecipeServiceTest {
     }
 
     @Test
+    @DisplayName("락을 얻는 사이 앞선 작업이 저장을 끝냈으면 LLM·한도 없이 저장된 결과로 완료하고 락을 푼다")
+    void reuseSavedAfterClaim() {
+        givenOwnedEgg();
+        Recipe saved = aiRecipe(100L, egg);
+        given(recipeRepository.findAllByIngredientSetHashAndSourceAndStatusOrderByIdAsc(any(), any(), any()))
+                .willReturn(List.of(), List.of(saved));
+        given(jobStore.create(any())).willReturn(jobId);
+        given(jobStore.claimInFlight(hash, jobId)).willReturn(jobId);
+        given(excludedIngredientRepository.findAllByUserIdOrderByIngredientIdAsc(1L)).willReturn(List.of());
+
+        AiRecommendationResponse response = service.request(1L, List.of("계란"));
+
+        assertThat(response.status()).isEqualTo(AiRecipeJobStatus.COMPLETED);
+        assertThat(response.recipes()).extracting(r -> r.id()).containsExactly(100L);
+        verify(jobStore).save(jobId, new Job(1L, AiRecipeJobStatus.COMPLETED, List.of(100L)));
+        verify(jobStore).releaseInFlight(hash, jobId);
+        verify(rateLimiter, never()).tryAcquire(any());
+        assertThat(submitted).isEmpty();
+    }
+
+    @Test
+    @DisplayName("demo 요청은 세션별 생성 락을 써서 다른 세션의 작업에 합류하지 않는다")
+    void demoInFlightLockIsPerSession() {
+        UUID session = UUID.randomUUID();
+        String demoKey = hash + ":" + session;
+        givenOwnedEgg();
+        given(recipeRepository.findAllByIngredientSetHashAndSourceAndStatusOrderByIdAsc(any(), any(), any()))
+                .willReturn(List.of());
+        given(jobStore.create(any())).willReturn(jobId);
+        given(jobStore.claimInFlight(demoKey, jobId)).willReturn(jobId);
+        given(rateLimiter.tryAcquire(1L)).willReturn(true);
+        var auth = new UsernamePasswordAuthenticationToken(1L, null, List.of());
+        auth.setDetails(session);
+        SecurityContextHolder.getContext().setAuthentication(auth);
+        try {
+            assertThat(service.request(1L, List.of("계란"))).isEqualTo(AiRecommendationResponse.pending(jobId));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+        verify(jobStore, never()).claimInFlight(eq(hash), any());
+
+        given(demoSessions.getIfAvailable()).willReturn(null);
+        given(aiRecipeClient.generate(List.of("달걀"))).willThrow(new BusinessException(ErrorCode.AI_UNAVAILABLE));
+        submitted.forEach(Runnable::run);
+        verify(jobStore).releaseInFlight(demoKey, jobId);
+    }
+
+    @Test
     @DisplayName("재료가 하나도 매칭되지 않으면 거절한다")
     void noIngredient() {
         given(normalizationService.normalize(List.of("트러플")))
