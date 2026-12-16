@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
@@ -39,6 +40,8 @@ import com.whattocook.recipe.repository.TagRepository;
 import com.whattocook.recommendation.event.TasteSignal;
 import com.whattocook.recommendation.event.TasteSignalEvent;
 import com.whattocook.user.domain.User;
+import com.whattocook.user.domain.ExclusionType;
+import com.whattocook.user.repository.UserExcludedIngredientRepository;
 import com.whattocook.user.repository.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -70,6 +73,8 @@ class RecipeServiceTest {
     private ApplicationEventPublisher eventPublisher;
     @Mock
     private RecipeCache recipeCache;
+    @Mock
+    private UserExcludedIngredientRepository excludedIngredientRepository;
 
     @InjectMocks
     private RecipeService recipeService;
@@ -258,6 +263,37 @@ class RecipeServiceTest {
         assertThat(condition.getValue().allergyUserId()).isEqualTo(3L);
         assertThat(condition.getValue().createdAfter())
                 .isBetween(LocalDateTime.now().minusDays(7).minusMinutes(1), LocalDateTime.now().minusDays(7));
+    }
+
+    @Test
+    @DisplayName("인기순 첫 페이지는 캐시 히트면 DB를 조회하지 않고, 미스면 조회 결과를 캐시에 넣는다")
+    void listPopularCache() {
+        String key = RecipeCache.popularKey(List.of(100L), 7, null, 2);
+        CursorPageResponse<RecipeSummaryResponse> cached = new CursorPageResponse<>(List.of(), null, false);
+        given(recipeCache.getPopular(key)).willReturn(Optional.of(cached));
+
+        assertThat(recipeService.list(List.of(100L), RecipeSort.POPULAR, 7, null, null, null, 2)).isSameAs(cached);
+        verify(recipeRepository, never()).search(any(), any(), anyInt());
+
+        given(recipeCache.getPopular(key)).willReturn(Optional.empty());
+        given(recipeRepository.search(any(), eq(null), eq(3))).willReturn(List.of(recipe(9L)));
+        CursorPageResponse<RecipeSummaryResponse> page =
+                recipeService.list(List.of(100L), RecipeSort.POPULAR, 7, null, null, null, 2);
+        verify(recipeCache).putPopular(key, page);
+    }
+
+    @Test
+    @DisplayName("알레르기 재료가 있는 사용자, 다음 페이지, 최신순은 인기 목록 캐시를 쓰지 않는다")
+    void listPopularCacheSkipped() {
+        given(excludedIngredientRepository.existsByUserIdAndType(3L, ExclusionType.ALLERGY)).willReturn(true);
+        given(recipeRepository.search(any(), any(), anyInt())).willReturn(List.of());
+
+        recipeService.list(null, RecipeSort.POPULAR, null, null, 3L, null, 2);
+        recipeService.list(null, RecipeSort.POPULAR, null, null, null, "4_2026-11-20T09:30:15_8", 2);
+        recipeService.list(null, RecipeSort.LATEST, null, null, null, null, 2);
+
+        verify(recipeCache, never()).getPopular(any());
+        verify(recipeCache, never()).putPopular(any(), any());
     }
 
     @Test

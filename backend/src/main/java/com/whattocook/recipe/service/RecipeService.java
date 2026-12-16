@@ -24,11 +24,14 @@ import com.whattocook.recipe.repository.RecipeRepository;
 import com.whattocook.recipe.repository.TagRepository;
 import com.whattocook.recommendation.event.TasteSignal;
 import com.whattocook.recommendation.event.TasteSignalEvent;
+import com.whattocook.user.domain.ExclusionType;
+import com.whattocook.user.repository.UserExcludedIngredientRepository;
 import com.whattocook.user.repository.UserRepository;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -51,6 +54,7 @@ public class RecipeService {
     private final UserRepository userRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final RecipeCache recipeCache;
+    private final UserExcludedIngredientRepository excludedIngredientRepository;
 
     @Transactional
     public Long create(Long userId, RecipeCreateRequest request) {
@@ -126,15 +130,30 @@ public class RecipeService {
      * @param userId 로그인 사용자면 알레르기 재료가 든 레시피를 뺀다. 비로그인은 null
      * @param cursor 이전 페이지의 nextCursor. 첫 페이지는 null. 형식은 정렬마다 다르다({@link RecipeCursor}).
      */
+    @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
     public CursorPageResponse<RecipeSummaryResponse> list(List<Long> tagIds, RecipeSort sort, Integer days,
                                                           RecipeSource source, Long userId, String cursor, int size) {
+        // 모두가 같은 결과를 받는 인기순 첫 페이지만 캐시한다. 알레르기 필터가 걸리는 사용자는 결과가 달라 쓰지 않는다.
+        boolean cacheable = sort == RecipeSort.POPULAR && cursor == null && (userId == null
+                || !excludedIngredientRepository.existsByUserIdAndType(userId, ExclusionType.ALLERGY));
+        String cacheKey = RecipeCache.popularKey(tagIds, days, source, size);
+        if (cacheable) {
+            Optional<CursorPageResponse<RecipeSummaryResponse>> cached = recipeCache.getPopular(cacheKey);
+            if (cached.isPresent()) {
+                return cached.get();
+            }
+        }
         RecipeListCondition condition = new RecipeListCondition(tagIds, sort,
                 days == null ? null : LocalDateTime.now().minusDays(days), source, userId);
         List<RecipeSummaryResponse> fetched = recipeRepository.search(
                         condition, RecipeCursor.decode(cursor, condition.sort()), size + 1)
                 .stream().map(RecipeSummaryResponse::from).toList();
-        return CursorPageResponse.of(fetched, size,
+        CursorPageResponse<RecipeSummaryResponse> page = CursorPageResponse.of(fetched, size,
                 r -> new RecipeCursor(r.likeCount(), r.createdAt(), r.id()).encode(condition.sort()));
+        if (cacheable) {
+            recipeCache.putPopular(cacheKey, page);
+        }
+        return page;
     }
 
     @Transactional

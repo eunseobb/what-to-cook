@@ -1,5 +1,6 @@
 package com.whattocook.user.repository;
 
+import com.whattocook.user.domain.ExclusionType;
 import com.whattocook.user.domain.UserExcludedIngredient;
 import java.util.List;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -12,6 +13,8 @@ public interface UserExcludedIngredientRepository extends JpaRepository<UserExcl
 
     @EntityGraph(attributePaths = "ingredient")
     List<UserExcludedIngredient> findAllByUserIdOrderByIngredientIdAsc(Long userId);
+
+    boolean existsByUserIdAndType(Long userId, ExclusionType type);
 
     /** 온보딩 전체 교체용. 행마다 select·delete하지 않고 한 번에 지운다. */
     @Modifying
