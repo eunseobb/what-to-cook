@@ -15,7 +15,9 @@ type Result =
   | { key: string; status: 'done'; recipes: AiRecipe[] }
   | { key: string; status: 'error'; error: unknown }
 
-type Failure = { kind: 'rate-limit' } | { kind: 'unavailable'; message: string; retryable: boolean }
+type Failure =
+  | { kind: 'rate-limit'; retryAfterSeconds?: number }
+  | { kind: 'unavailable'; message: string; retryable: boolean }
 
 const UNAVAILABLE_MESSAGE = '잠시 후 다시 시도해 주세요. 요청이 많거나 AI 서비스에 문제가 있을 때 생겨요.'
 
@@ -23,7 +25,7 @@ const UNAVAILABLE_MESSAGE = '잠시 후 다시 시도해 주세요. 요청이 �
 // 로그인 필요(401)와 재료를 못 알아본 경우(400)는 다시 시도해도 같아서 버튼 없이 이유만 보여준다.
 function toFailure(error: unknown): Failure {
   if (!(error instanceof ApiError)) return { kind: 'unavailable', message: UNAVAILABLE_MESSAGE, retryable: true }
-  if (error.code === 'AI006') return { kind: 'rate-limit' }
+  if (error.code === 'AI006') return { kind: 'rate-limit', retryAfterSeconds: error.retryAfterSeconds }
   if (error.status === 401) {
     return { kind: 'unavailable', message: '로그인하면 AI 추천을 받을 수 있어요.', retryable: false }
   }
@@ -155,7 +157,10 @@ export function AiRecommendationPage() {
           <h2 className="ai-page__error-title">AI 추천을 잠시 쉬어 갈게요</h2>
           {/* 백엔드 app.ai.rate-limit(10회/1시간)과 같은 값. 설정을 바꾸면 함께 고친다 */}
           <p className="ai-page__error-desc">
-            AI 추천은 1시간에 10번까지 받을 수 있어요. 조금 뒤에 다시 시도하거나, 커뮤니티 레시피를 둘러보세요.
+            AI 추천은 1시간에 10번까지 받을 수 있어요.{' '}
+            {failure.retryAfterSeconds
+              ? `약 ${Math.ceil(failure.retryAfterSeconds / 60)}분 뒤에 다시 받을 수 있어요. 그동안 커뮤니티 레시피를 둘러보세요.`
+              : '조금 뒤에 다시 시도하거나, 커뮤니티 레시피를 둘러보세요.'}
           </p>
           <Link className="ai-page__error-button" to="/browse">
             둘러보기로 가기

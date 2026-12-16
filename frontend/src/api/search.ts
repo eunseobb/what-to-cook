@@ -54,11 +54,14 @@ const client = api as unknown as Client<SearchPaths>
 export class ApiError extends Error {
   readonly status: number
   readonly code?: string
+  /** 429의 Retry-After(초). 이만큼 기다린 뒤 다시 요청한다 */
+  readonly retryAfterSeconds?: number
 
-  constructor(status: number, message: string, code?: string) {
+  constructor(status: number, message: string, code?: string, retryAfterSeconds?: number) {
     super(message)
     this.status = status
     this.code = code
+    this.retryAfterSeconds = retryAfterSeconds
   }
 }
 
