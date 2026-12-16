@@ -147,7 +147,11 @@ class RecommendationServiceTest {
         return entity;
     }
 
-    private record Candidate(Long getRecipeId, long getMatchedCount, long getRequiredCount) implements MatchCandidate {
+    private record Candidate(Long getRecipeId, long getMatchedCount, long getRequiredCount, boolean getDisliked)
+            implements MatchCandidate {
+        Candidate(Long recipeId, long matchedCount, long requiredCount) {
+            this(recipeId, matchedCount, requiredCount, false);
+        }
     }
 
     private record Weight(Long getTagId, double getWeight) implements TagWeight {

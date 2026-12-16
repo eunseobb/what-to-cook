@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 재료 기반 커뮤니티 레시피 추천.
  * 정렬 점수 = 일치율 × w1 + 취향 점수 × w2 + 인기도 × w3. 취향·인기도는 후보 안에서 최댓값으로 나눠 0~1로 맞춘다.
- * 알레르기 재료는 후보 조회에서 하드 필터로 빼고, 비선호 재료는 점수에 쓰지 않는다.
+ * 알레르기 재료는 후보 조회에서 하드 필터로 빼고, 비선호 재료가 든 레시피는 w_dislike만큼 감점한다(목록에는 남긴다).
  */
 @Service
 @RequiredArgsConstructor
@@ -82,7 +82,8 @@ public class RecommendationService {
                     // 좋아요 수는 소수 레시피에 몰리므로 로그로 눌러 일치율을 압도하지 않게 한다.
                     double popularity = maxLikes > 0 ? Math.log1p(recipe.getLikeCount()) / Math.log1p(maxLikes) : 0;
                     double score = matchRate * properties.matchWeight() + taste * properties.tasteWeight()
-                            + popularity * properties.popularityWeight();
+                            + popularity * properties.popularityWeight()
+                            - (c.getDisliked() ? properties.dislikeWeight() : 0);
                     return new RecommendedRecipeResponse(RecipeSummaryResponse.from(recipe),
                             (int) c.getMatchedCount(), (int) c.getRequiredCount(), matchRate, score);
                 })
