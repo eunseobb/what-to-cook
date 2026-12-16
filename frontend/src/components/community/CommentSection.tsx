@@ -116,7 +116,7 @@ export function CommentSection({ recipeId }: { recipeId: number }) {
       const seen = new Set(prev.map((c) => c.id))
       return [...prev, ...page.items.filter((c) => !seen.has(c.id))]
     })
-    setNextCursor(page.hasNext ? page.nextCursor : null)
+    setNextCursor(page.hasNext ? (page.nextCursor ?? null) : null)
     setError(null)
   }, [])
 
