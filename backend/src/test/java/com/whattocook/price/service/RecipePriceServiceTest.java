@@ -123,7 +123,7 @@ class RecipePriceServiceTest {
 
         assertThat(response.totalPrice()).isEqualTo(700);
         assertThat(response.referencedAt()).isEqualTo(MORNING);
-        verify(priceCache).put(4L, new BigDecimal("350"), PriceSource.NAVER_SHOPPING, MORNING);
+        verify(priceCache).putIfAbsent(4L, new BigDecimal("350"), PriceSource.NAVER_SHOPPING, MORNING);
     }
 
     @Test

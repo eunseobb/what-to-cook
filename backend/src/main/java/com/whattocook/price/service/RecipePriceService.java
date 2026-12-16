@@ -85,7 +85,7 @@ public class RecipePriceService {
         return priceCache.get(ingredientId).or(() -> priceRepository
                 .findFirstByIngredientIdAndSourceOrderByReferencedAtDesc(ingredientId, PriceSource.NAVER_SHOPPING)
                 .map(p -> {
-                    priceCache.put(ingredientId, p.getPricePerBaseUnit(), p.getSource(), p.getReferencedAt());
+                    priceCache.putIfAbsent(ingredientId, p.getPricePerBaseUnit(), p.getSource(), p.getReferencedAt());
                     return new PriceSnapshot(p.getPricePerBaseUnit(), p.getSource(), p.getReferencedAt());
                 }));
     }
