@@ -52,7 +52,7 @@ const emptyForm = (): Form => ({
 
 const fromDetail = (r: RecipeDetail): Form => ({
   title: r.title,
-  mainImageUrl: r.mainImageUrl,
+  mainImageUrl: r.mainImageUrl ?? null,
   tagIds: r.tags.map((t) => t.id),
   difficulty: r.difficulty,
   cookTime: String(r.cookTimeMinutes),
@@ -64,7 +64,7 @@ const fromDetail = (r: RecipeDetail): Form => ({
     quantity: i.quantity === null ? '' : String(i.quantity),
     unit: i.unit ?? '',
   })),
-  steps: r.steps.map((s) => ({ key: nextKey++, content: s.content, imageUrl: s.imageUrl })),
+  steps: r.steps.map((s) => ({ key: nextKey++, content: s.content, imageUrl: s.imageUrl ?? null })),
 })
 
 function intInRange(text: string, min: number, max: number) {
@@ -96,16 +96,16 @@ function toRequest(form: Form): RecipeWriteRequest | string {
 
   return {
     title,
-    mainImageUrl: form.mainImageUrl,
+    mainImageUrl: form.mainImageUrl ?? undefined,
     difficulty: form.difficulty,
     cookTimeMinutes,
     servings,
     ingredients: ingredients.map((i) => ({
       ingredientId: i.ingredientId!,
-      quantity: i.quantity.trim() ? Number(i.quantity) : null,
-      unit: i.unit || null,
+      quantity: i.quantity.trim() ? Number(i.quantity) : undefined,
+      unit: i.unit || undefined,
     })),
-    steps: steps.map((s) => ({ content: s.content.trim(), imageUrl: s.imageUrl })),
+    steps: steps.map((s) => ({ content: s.content.trim(), imageUrl: s.imageUrl ?? undefined })),
     tagIds: form.tagIds,
   }
 }
