@@ -54,7 +54,7 @@ public class CommentController {
     @ResponseStatus(HttpStatus.CREATED)
     public CommentCreateResponse create(@AuthenticationPrincipal Long userId, @PathVariable Long recipeId,
                                         @Valid @RequestBody CommentCreateRequest request) {
-        return new CommentCreateResponse(commentService.create(userId, recipeId, request));
+        return commentService.create(userId, recipeId, request);
     }
 
     @Operation(summary = "댓글 수정", description = "작성자만 가능.")

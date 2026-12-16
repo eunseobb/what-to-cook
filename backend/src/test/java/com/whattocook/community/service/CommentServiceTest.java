@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 
 import com.whattocook.community.domain.Comment;
 import com.whattocook.community.dto.CommentCreateRequest;
+import com.whattocook.community.dto.CommentCreateResponse;
 import com.whattocook.community.dto.CommentPageResponse;
 import com.whattocook.community.dto.CommentResponse;
 import com.whattocook.community.repository.CommentRepository;
@@ -134,11 +135,11 @@ class CommentServiceTest {
         given(userRepository.getReferenceById(1L)).willReturn(writer);
         given(commentRepository.save(any(Comment.class))).willAnswer(inv -> withId(inv.getArgument(0), 20L));
 
-        Long id = commentService.create(1L, 5L, new CommentCreateRequest(" 답변 ", 10L));
+        CommentCreateResponse response = commentService.create(1L, 5L, new CommentCreateRequest(" 답변 ", 10L));
 
         ArgumentCaptor<Comment> captor = ArgumentCaptor.forClass(Comment.class);
         verify(commentRepository).save(captor.capture());
-        assertThat(id).isEqualTo(20L);
+        assertThat(response).isEqualTo(new CommentCreateResponse(20L, 1L, "작성자"));
         assertThat(captor.getValue().getParent()).isSameAs(root);
         assertThat(captor.getValue().getContent()).isEqualTo("답변");
     }

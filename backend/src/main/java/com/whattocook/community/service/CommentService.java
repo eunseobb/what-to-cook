@@ -2,6 +2,7 @@ package com.whattocook.community.service;
 
 import com.whattocook.community.domain.Comment;
 import com.whattocook.community.dto.CommentCreateRequest;
+import com.whattocook.community.dto.CommentCreateResponse;
 import com.whattocook.community.dto.CommentPageResponse;
 import com.whattocook.community.dto.CommentResponse;
 import com.whattocook.community.repository.CommentRepository;
@@ -54,11 +55,12 @@ public class CommentService {
     }
 
     @Transactional
-    public Long create(Long userId, Long recipeId, CommentCreateRequest request) {
+    public CommentCreateResponse create(Long userId, Long recipeId, CommentCreateRequest request) {
         Recipe recipe = findPublishedRecipe(recipeId);
         Comment parent = request.parentId() == null ? null : findReplyTarget(recipeId, request.parentId());
         Comment comment = new Comment(recipe, userRepository.getReferenceById(userId), parent, request.content());
-        return commentRepository.save(comment).getId();
+        // 작성자 닉네임은 지연 로딩이라 트랜잭션 안에서 응답을 만든다(open-in-view 꺼짐)
+        return CommentCreateResponse.from(commentRepository.save(comment));
     }
 
     @Transactional
