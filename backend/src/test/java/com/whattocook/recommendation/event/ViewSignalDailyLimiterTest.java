@@ -2,6 +2,7 @@ package com.whattocook.recommendation.event;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -52,6 +53,15 @@ class ViewSignalDailyLimiterTest {
                 .isBetween(ViewSignalDailyLimiter.TTL.toSeconds() - 5, ViewSignalDailyLimiter.TTL.toSeconds());
         redisTemplate.delete("taste:view:1:10");
         assertThat(limiter.shouldApply(view(1L, 10L))).isTrue();
+    }
+
+    @Test
+    @DisplayName("demo 세션이 바뀌면 같은 계정·레시피라도 다시 반영한다")
+    void demoSessionsCountSeparately() {
+        UUID prior = UUID.randomUUID();
+        assertThat(limiter.shouldApply(view(5L, 10L), prior)).isTrue();
+        assertThat(limiter.shouldApply(view(5L, 10L), prior)).isFalse();
+        assertThat(limiter.shouldApply(view(5L, 10L), UUID.randomUUID())).isTrue();
     }
 
     @Test
