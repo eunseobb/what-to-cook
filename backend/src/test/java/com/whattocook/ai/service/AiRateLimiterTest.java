@@ -50,4 +50,19 @@ class AiRateLimiterTest {
         Thread.sleep(700);
         assertThat(rateLimiter.tryAcquire(1L)).isTrue();
     }
+
+    @Test
+    @DisplayName("되돌리기는 창이 있을 때만 한 번을 빼고, 남은 창 시간을 재시도 시간으로 준다")
+    void refundAndRetryAfter() {
+        // 창이 없을 때 되돌려도 만료 없는 음수 키를 만들지 않는다.
+        rateLimiter.refund(3L);
+        assertThat(rateLimiter.retryAfter(3L)).isZero();
+
+        assertThat(rateLimiter.tryAcquire(3L)).isTrue();
+        assertThat(rateLimiter.tryAcquire(3L)).isTrue();
+        rateLimiter.refund(3L);
+        assertThat(rateLimiter.tryAcquire(3L)).isTrue();
+        assertThat(rateLimiter.tryAcquire(3L)).isFalse();
+        assertThat(rateLimiter.retryAfter(3L)).isPositive().isLessThanOrEqualTo(Duration.ofMillis(500));
+    }
 }

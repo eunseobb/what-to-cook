@@ -151,6 +151,41 @@ class AiRecipeServiceTest {
     }
 
     @Test
+    @DisplayName("같은 재료 집합을 이미 생성 중이면 LLM·한도 없이 진행 중 작업의 jobId를 주고 함께 조회하게 한다")
+    void joinInFlight() {
+        givenOwnedEgg();
+        given(recipeRepository.findAllByIngredientSetHashAndSourceAndStatusOrderByIdAsc(any(), any(), any()))
+                .willReturn(List.of());
+        UUID leader = UUID.randomUUID();
+        given(jobStore.create(any())).willReturn(jobId);
+        given(jobStore.claimInFlight(hash, jobId)).willReturn(leader);
+
+        assertThat(service.request(2L, List.of("계란"))).isEqualTo(AiRecommendationResponse.pending(leader));
+        verify(jobStore).delete(jobId);
+        verify(jobStore).addViewer(leader, 2L, null);
+        verify(rateLimiter, never()).tryAcquire(any());
+        assertThat(submitted).isEmpty();
+
+        // 시작한 사용자(1L)가 아니어도 viewer면 조회할 수 있다.
+        given(jobStore.find(leader)).willReturn(Optional.of(new Job(1L, AiRecipeJobStatus.PENDING, List.of())));
+        given(jobStore.isViewer(leader, 2L, null)).willReturn(true);
+        assertThat(service.getJob(2L, leader)).isEqualTo(AiRecommendationResponse.pending(leader));
+    }
+
+    @Test
+    @DisplayName("대기열에서 queue-timeout을 넘겨 기다린 작업은 LLM을 부르지 않고 AI004로 끝내고 한도를 되돌린다")
+    void queueTimeout() {
+        long enqueuedAt = System.nanoTime() - Duration.ofSeconds(21).toNanos();
+
+        service.runQueued(enqueuedAt, jobId, 1L, List.of(egg), hash, null);
+
+        verify(aiRecipeClient, never()).generate(anyList());
+        verify(jobStore).save(jobId, Job.failed(1L, ErrorCode.AI_TIMEOUT));
+        verify(rateLimiter).refund(1L);
+        verify(jobStore).releaseInFlight(hash, jobId);
+    }
+
+    @Test
     @DisplayName("LLM 호출이 실패하거나 검증을 통과한 레시피가 없으면 원인 코드와 함께 작업을 FAILED로 남긴다")
     void generateFails() {
         given(aiRecipeClient.generate(List.of("달걀"))).willThrow(new BusinessException(ErrorCode.AI_UNAVAILABLE));
