@@ -81,6 +81,7 @@ public class SecurityConfig {
                     }
                     auth.requestMatchers(PUBLIC_PATHS).permitAll()
                             .requestMatchers(HttpMethod.GET, "/api/recipes", "/api/recipes/*", "/api/recipes/*/comments",
+                                    "/api/recipes/*/price",
                                     "/api/tags", "/api/ingredients").permitAll()
                             .anyRequest().authenticated();
                 })
