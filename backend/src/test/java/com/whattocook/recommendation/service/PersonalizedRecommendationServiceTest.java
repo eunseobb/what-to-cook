@@ -37,7 +37,7 @@ class PersonalizedRecommendationServiceTest {
     @BeforeEach
     void setUp() {
         service = new PersonalizedRecommendationService(personalizedRepository, recipeRepository,
-                new RecommendationProperties(0.6, 0.25, 0.15, 200, Duration.ofDays(30)));
+                new RecommendationProperties(0.6, 0.25, 0.15, 200, Duration.ofDays(30), 0.3));
         given(personalizedRepository.findTasteCandidates(1L, Duration.ofDays(30).toSeconds(), 200)).willReturn(List.of(
                 new Candidate(1L, 1.5), new Candidate(3L, 0.75), new Candidate(2L, 0)));
         given(recipeRepository.findAllById(List.of(1L, 3L, 2L))).willReturn(List.of(

@@ -60,7 +60,7 @@ class RecommendationServiceTest {
     void setUp() {
         recommendationService = new RecommendationService(normalizationService, recommendationRepository,
                 recipeRepository, tasteWeightRepository,
-                new RecommendationProperties(0.6, 0.25, 0.15, 200, Duration.ofDays(30)));
+                new RecommendationProperties(0.6, 0.25, 0.15, 200, Duration.ofDays(30), 0.3));
     }
 
     @Test
