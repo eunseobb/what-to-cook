@@ -13,6 +13,7 @@ import com.whattocook.global.error.ErrorCode;
 import com.whattocook.global.security.JwtProperties;
 import com.whattocook.global.security.JwtTokenProvider;
 import com.whattocook.global.security.JwtTokenProvider.AccessToken;
+import com.whattocook.ingredient.service.IngredientRequestRateLimiter;
 import com.whattocook.user.dto.TokenResponse;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -383,6 +384,10 @@ class DemoLoginIntegrationTest {
                 INSERT INTO user_preference_tag (user_id, tag_id, weight, created_at, updated_at)
                 VALUES (1, 1, 1, now(), now()), (2, 1, 1, now(), now())
                 """).update();
+        demoJdbc.sql("""
+                INSERT INTO ingredient_request (user_id, name, normalized_name, created_at)
+                VALUES (1, '고수', '고수', now()), (2, '고수', '고수', now())
+                """).update();
 
         sessions.logout(old.userId(), old.demoSessionId());
         sessions.resetExpiredAccounts();
@@ -405,6 +410,8 @@ class DemoLoginIntegrationTest {
                 .param("id", otherReply).query(Long.class).single()).isEqualTo(otherReply);
         assertThat(demoJdbc.sql("SELECT user_id FROM user_preference_tag ORDER BY user_id")
                 .query(Long.class).list()).containsExactly(2L);
+        assertThat(demoJdbc.sql("SELECT user_id FROM ingredient_request ORDER BY user_id")
+                .query(Long.class).list()).containsExactly(2L);
         var uploads = new DemoImageUploadService(demoJdbc, restarted, storage, storageProperties());
         assertThatExceptionOfType(BusinessException.class)
                 .isThrownBy(() -> uploads.upload(ticket, new MockHttpServletRequest()))
@@ -413,7 +420,7 @@ class DemoLoginIntegrationTest {
 
     private static DemoAccountDataResetter dataResetter(S3Client storage) {
         return new DemoAccountDataResetter(JdbcClient.create(demoDataSource), storage, storageProperties(),
-                new AiRateLimiter(redis, null));
+                new AiRateLimiter(redis, null), new IngredientRequestRateLimiter(redis, null));
     }
 
     private static StorageProperties storageProperties() {
