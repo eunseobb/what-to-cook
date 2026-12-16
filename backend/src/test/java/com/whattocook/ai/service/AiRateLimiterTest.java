@@ -30,7 +30,7 @@ class AiRateLimiterTest {
         connectionFactory = new LettuceConnectionFactory(REDIS.getHost(), REDIS.getMappedPort(6379));
         connectionFactory.afterPropertiesSet();
         StringRedisTemplate redisTemplate = new StringRedisTemplate(connectionFactory);
-        rateLimiter = new AiRateLimiter(redisTemplate, new AiRecipeProperties(1, 0, Duration.ofMinutes(1),
+        rateLimiter = new AiRateLimiter(redisTemplate, new AiRecipeProperties(1, 0, Duration.ofMinutes(1), Duration.ofMinutes(1),
                 new AiRecipeProperties.RateLimit(2, Duration.ofMillis(500))));
     }
 

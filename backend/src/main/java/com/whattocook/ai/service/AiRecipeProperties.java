@@ -9,10 +9,13 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param poolSize      LLM 호출 전용 스레드 수. 요청 스레드·DB 커넥션과 격리해 LLM 지연이 다른 API로 번지지 않게 한다.
  * @param queueCapacity 스레드가 모두 바쁠 때 대기시킬 작업 수. 넘치면 429로 거절한다.
  * @param jobTtl        폴링용 작업 상태를 Redis에 보관하는 시간
+ * @param inFlightTtl   같은 재료 집합의 생성 작업을 하나로 묶는 Redis 락의 최대 유지 시간. 생성이 끝나면 바로 풀고,
+ *                      인스턴스가 죽어 못 풀었을 때만 이 시간 뒤 풀린다. 대기열 대기와 LLM 호출(재시도 포함)을 덮게 둔다.
  * @param rateLimit     사용자별 LLM 호출 한도 (캐시 히트는 세지 않는다)
  */
 @ConfigurationProperties(prefix = "app.ai")
-public record AiRecipeProperties(int poolSize, int queueCapacity, Duration jobTtl, RateLimit rateLimit) {
+public record AiRecipeProperties(int poolSize, int queueCapacity, Duration jobTtl, Duration inFlightTtl,
+                                 RateLimit rateLimit) {
 
     public AiRecipeProperties {
         if (poolSize < 1 || queueCapacity < 0) {
@@ -20,6 +23,9 @@ public record AiRecipeProperties(int poolSize, int queueCapacity, Duration jobTt
         }
         if (jobTtl == null || jobTtl.isNegative() || jobTtl.isZero()) {
             throw new IllegalArgumentException("app.ai.job-ttl은 0보다 커야 합니다: " + jobTtl);
+        }
+        if (inFlightTtl == null || inFlightTtl.toMillis() < 1) {
+            throw new IllegalArgumentException("app.ai.in-flight-ttl은 1ms 이상이어야 합니다: " + inFlightTtl);
         }
         if (rateLimit == null) {
             throw new IllegalArgumentException("app.ai.rate-limit이 필요합니다.");

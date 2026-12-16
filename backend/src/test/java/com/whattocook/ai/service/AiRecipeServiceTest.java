@@ -124,6 +124,7 @@ class AiRecipeServiceTest {
                 .willReturn(List.of());
         given(rateLimiter.tryAcquire(1L)).willReturn(true);
         given(jobStore.create(new Job(1L, AiRecipeJobStatus.PENDING, List.of()))).willReturn(jobId);
+        given(jobStore.claimInFlight(hash, jobId)).willReturn(jobId);
 
         AiRecommendationResponse response = service.request(1L, List.of("계란"));
 
@@ -141,6 +142,7 @@ class AiRecipeServiceTest {
         submitted.forEach(Runnable::run);
 
         verify(jobStore).save(jobId, new Job(1L, AiRecipeJobStatus.COMPLETED, List.of(200L)));
+        verify(jobStore).releaseInFlight(hash, jobId);
     }
 
     @Test
@@ -171,26 +173,31 @@ class AiRecipeServiceTest {
                 .willReturn(List.of());
         given(rateLimiter.tryAcquire(1L)).willReturn(true);
         given(jobStore.create(any())).willReturn(jobId);
+        given(jobStore.claimInFlight(hash, jobId)).willReturn(jobId);
         givenOwnedEgg();
 
         assertThatThrownBy(() -> service.request(1L, List.of("계란")))
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.TOO_MANY_REQUESTS);
         verify(jobStore).save(jobId, Job.failed(1L, ErrorCode.TOO_MANY_REQUESTS));
+        verify(jobStore).releaseInFlight(hash, jobId);
     }
 
     @Test
-    @DisplayName("캐시 미스에서 사용자별 LLM 호출 한도를 넘으면 작업을 만들지 않고 429(AI006)로 거절한다")
+    @DisplayName("캐시 미스에서 사용자별 LLM 호출 한도를 넘으면 생성하지 않고 락을 풀고 429(AI006)로 거절한다")
     void rateLimited() {
         givenOwnedEgg();
         given(recipeRepository.findAllByIngredientSetHashAndSourceAndStatusOrderByIdAsc(any(), any(), any()))
                 .willReturn(List.of());
+        given(jobStore.create(any())).willReturn(jobId);
+        given(jobStore.claimInFlight(hash, jobId)).willReturn(jobId);
         given(rateLimiter.tryAcquire(1L)).willReturn(false);
 
         assertThatThrownBy(() -> service.request(1L, List.of("계란")))
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.AI_RATE_LIMITED);
-        verify(jobStore, never()).create(any());
+        verify(jobStore).save(jobId, Job.failed(1L, ErrorCode.TOO_MANY_REQUESTS));
+        verify(jobStore).releaseInFlight(hash, jobId);
         assertThat(submitted).isEmpty();
     }
 

@@ -35,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * LLM 기타 추천. 재료 집합 해시가 같은 AI 레시피가 있으면 재사용하고(캐시 히트), 없으면 전용 스레드 풀에서
  * 생성·검증·저장한다. 생성은 비동기라 요청 시 jobId를 주고, 클라이언트는 결과를 폴링한다.
+ * 같은 재료 집합을 이미 생성 중이면 새로 생성하지 않고 그 작업의 jobId를 준다.
  * 알레르기 재료가 든 레시피는 응답에서 뺀다(같은 해시의 레시피를 여러 사용자가 공유하므로 조회 시점에 거른다).
  */
 @Slf4j
@@ -84,24 +85,47 @@ public class AiRecipeService {
             return completed(jobId, userId, reused);
         }
 
+        // 작업을 먼저 만들어 두어, 락을 건 직후 함께 폴링하는 요청이 없는 작업을 보지 않게 한다.
+        UUID jobId = jobStore.create(new Job(userId, AiRecipeJobStatus.PENDING, List.of(), null, demoSessionId));
+        UUID inFlight = jobStore.claimInFlight(hash, jobId);
+        if (!inFlight.equals(jobId)) {
+            // 같은 재료 집합을 이미 생성 중이다. LLM을 다시 부르지 않고 한도도 세지 않은 채 그 작업을 함께 폴링한다.
+            jobStore.delete(jobId);
+            jobStore.addViewer(inFlight, userId, demoSessionId);
+            return AiRecommendationResponse.pending(inFlight);
+        }
+
         // 실제로 LLM을 부르는 캐시 미스만 센다.
         if (!rateLimiter.tryAcquire(userId)) {
+            abandon(jobId, userId, hash, demoSessionId);
             throw new BusinessException(ErrorCode.AI_RATE_LIMITED);
         }
-        UUID jobId = jobStore.create(new Job(userId, AiRecipeJobStatus.PENDING, List.of(), null, demoSessionId));
         try {
-            executor.execute(() -> generate(jobId, userId, owned, hash, demoSessionId));
+            executor.execute(() -> {
+                try {
+                    generate(jobId, userId, owned, hash, demoSessionId);
+                } finally {
+                    jobStore.releaseInFlight(hash, jobId);
+                }
+            });
         } catch (RejectedExecutionException e) {
-            jobStore.save(jobId, Job.failed(userId, ErrorCode.TOO_MANY_REQUESTS, demoSessionId));
+            abandon(jobId, userId, hash, demoSessionId);
             throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS);
         }
         return AiRecommendationResponse.pending(jobId);
     }
 
+    /** 생성을 시작하지 못한 작업을 끝낸다. 그새 함께 폴링하던 요청은 다시 요청하라는 실패(C007)를 본다. */
+    private void abandon(UUID jobId, Long userId, String hash, UUID demoSessionId) {
+        jobStore.save(jobId, Job.failed(userId, ErrorCode.TOO_MANY_REQUESTS, demoSessionId));
+        jobStore.releaseInFlight(hash, jobId);
+    }
+
     public AiRecommendationResponse getJob(Long userId, UUID jobId) {
         UUID demoSessionId = DemoSessionIdentity.current();
-        Job job = jobStore.find(jobId).filter(j -> j.userId().equals(userId)
+        Job job = jobStore.find(jobId).filter(j -> (j.userId().equals(userId)
                         && Objects.equals(j.demoSessionId(), demoSessionId))
+                        || jobStore.isViewer(jobId, userId, demoSessionId))
                 .orElseThrow(() -> new BusinessException(ErrorCode.AI_JOB_NOT_FOUND));
         if (job.status() == AiRecipeJobStatus.PENDING) {
             return AiRecommendationResponse.pending(jobId);
@@ -116,7 +140,6 @@ public class AiRecipeService {
 
     /**
      * 전용 스레드 풀에서 실행한다. 실패해도 예외를 밖으로 던지지 않고 작업을 원인 코드와 함께 FAILED로 남긴다.
-     * shortcut: 같은 재료 집합을 동시에 요청하면 둘 다 생성해 같은 해시 레시피가 늘어난다, 비용이 문제되면 해시 단위 Redis 락으로 합친다.
      */
     void generate(UUID jobId, Long userId, List<Ingredient> owned, String hash, UUID demoSessionId) {
         try {
