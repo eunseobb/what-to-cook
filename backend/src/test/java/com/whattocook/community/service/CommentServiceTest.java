@@ -9,9 +9,9 @@ import static org.mockito.Mockito.verify;
 
 import com.whattocook.community.domain.Comment;
 import com.whattocook.community.dto.CommentCreateRequest;
+import com.whattocook.community.dto.CommentPageResponse;
 import com.whattocook.community.dto.CommentResponse;
 import com.whattocook.community.repository.CommentRepository;
-import com.whattocook.global.common.CursorPageResponse;
 import com.whattocook.global.error.BusinessException;
 import com.whattocook.global.error.ErrorCode;
 import com.whattocook.recipe.domain.Difficulty;
@@ -65,9 +65,11 @@ class CommentServiceTest {
         given(recipeRepository.findByIdAndStatus(5L, RecipeStatus.PUBLISHED)).willReturn(Optional.of(recipe));
         given(commentRepository.findRootPage(5L, 0L, Limit.of(3))).willReturn(List.of(root1, root2, root3));
         given(commentRepository.findRepliesByParentIds(List.of(10L, 11L, 12L))).willReturn(List.of(reply));
+        given(commentRepository.countByRecipeIdAndDeletedFalseAndHiddenFalse(5L)).willReturn(3L);
 
-        CursorPageResponse<CommentResponse> page = commentService.list(5L, null, 2);
+        CommentPageResponse page = commentService.list(5L, null, 2);
 
+        assertThat(page.totalCount()).isEqualTo(3L);
         assertThat(page.items()).extracting(CommentResponse::id).containsExactly(10L, 11L);
         assertThat(page.hasNext()).isTrue();
         assertThat(page.nextCursor()).isEqualTo("11");

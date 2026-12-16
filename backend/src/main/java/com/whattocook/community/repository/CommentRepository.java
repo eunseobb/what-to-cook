@@ -32,6 +32,9 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
             order by c.id asc""")
     List<Comment> findRepliesByParentIds(@Param("parentIds") Collection<Long> parentIds);
 
+    /** 레시피의 삭제·숨김되지 않은 댓글·대댓글 수. 목록의 전체 댓글 수로 쓴다. */
+    long countByRecipeIdAndDeletedFalseAndHiddenFalse(Long recipeId);
+
     /** 행 잠금(SELECT ... FOR UPDATE)으로 조회한다. 같은 댓글 신고를 직렬화해 누적 수를 정확히 센다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from Comment c where c.id = :id")
