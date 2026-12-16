@@ -26,6 +26,8 @@ export interface CommentCreated {
   commentId: number
   authorId: number
   authorNickname: string
+  /** 등록 뒤 전체 댓글 수(목록 totalCount와 같은 기준) */
+  totalCount: number
 }
 
 export type ReportTargetType = 'RECIPE' | 'COMMENT'

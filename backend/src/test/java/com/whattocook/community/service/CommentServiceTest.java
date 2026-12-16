@@ -134,12 +134,13 @@ class CommentServiceTest {
         given(commentRepository.findById(10L)).willReturn(Optional.of(root));
         given(userRepository.getReferenceById(1L)).willReturn(writer);
         given(commentRepository.save(any(Comment.class))).willAnswer(inv -> withId(inv.getArgument(0), 20L));
+        given(commentRepository.countByRecipeIdAndDeletedFalseAndHiddenFalse(5L)).willReturn(4L);
 
         CommentCreateResponse response = commentService.create(1L, 5L, new CommentCreateRequest(" 답변 ", 10L));
 
         ArgumentCaptor<Comment> captor = ArgumentCaptor.forClass(Comment.class);
         verify(commentRepository).save(captor.capture());
-        assertThat(response).isEqualTo(new CommentCreateResponse(20L, 1L, "작성자"));
+        assertThat(response).isEqualTo(new CommentCreateResponse(20L, 1L, "작성자", 4L));
         assertThat(captor.getValue().getParent()).isSameAs(root);
         assertThat(captor.getValue().getContent()).isEqualTo("답변");
     }

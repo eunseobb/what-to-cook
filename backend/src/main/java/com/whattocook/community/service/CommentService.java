@@ -59,8 +59,10 @@ public class CommentService {
         Recipe recipe = findPublishedRecipe(recipeId);
         Comment parent = request.parentId() == null ? null : findReplyTarget(recipeId, request.parentId());
         Comment comment = new Comment(recipe, userRepository.getReferenceById(userId), parent, request.content());
-        // 작성자 닉네임은 지연 로딩이라 트랜잭션 안에서 응답을 만든다(open-in-view 꺼짐)
-        return CommentCreateResponse.from(commentRepository.save(comment));
+        Comment saved = commentRepository.save(comment);
+        // 작성자 닉네임은 지연 로딩이라 트랜잭션 안에서 응답을 만든다(open-in-view 꺼짐).
+        // 개수는 저장 뒤 같은 트랜잭션에서 세어 방금 단 댓글을 포함한다(JPQL 조회 전 자동 flush).
+        return CommentCreateResponse.of(saved, commentRepository.countByRecipeIdAndDeletedFalseAndHiddenFalse(recipeId));
     }
 
     @Transactional
