@@ -2,6 +2,8 @@ package com.whattocook.ai.client;
 
 import com.whattocook.global.error.BusinessException;
 import com.whattocook.global.error.ErrorCode;
+import com.whattocook.recipe.dto.TagResponse;
+import com.whattocook.recipe.service.TagService;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
@@ -35,11 +37,13 @@ public class OpenAiRecipeClient implements AiRecipeClient {
             - 재료 이름은 수식어 없는 한국어 표준 명칭으로 쓴다 (예: "다진 대파" 대신 "대파", "계란" 대신 "달걀").
             - 분량은 0보다 큰 숫자, 단위는 g, ml, 개, 큰술, 작은술, 컵, 꼬집 중에서 쓴다. "약간"은 꼬집으로 표현한다.
             - 1인분 기준으로 현실적인 분량을 쓴다. 조리 단계는 한 단계에 한 동작씩 쓴다.
+            - tags는 "고를 수 있는 태그" 목록의 이름만 그대로 쓴다. 음식 종류·맛·목적·난이도별로 어울리는 것을 1~4개 고른다.
             """;
 
     static final String RESILIENCE_INSTANCE = "openai";
 
     private final ChatClient chatClient;
+    private final TagService tagService;
     private final BeanOutputConverter<AiRecipeDraft.Drafts> converter =
             new BeanOutputConverter<>(AiRecipeDraft.Drafts.class);
     private final Retry retry;
@@ -51,9 +55,10 @@ public class OpenAiRecipeClient implements AiRecipeClient {
      */
     private final ExecutorService callExecutor = Executors.newCachedThreadPool(new CustomizableThreadFactory("openai-call-"));
 
-    public OpenAiRecipeClient(ChatClient.Builder chatClientBuilder, RetryRegistry retryRegistry,
+    public OpenAiRecipeClient(ChatClient.Builder chatClientBuilder, TagService tagService, RetryRegistry retryRegistry,
                               TimeLimiterRegistry timeLimiterRegistry, CircuitBreakerRegistry circuitBreakerRegistry) {
         this.chatClient = chatClientBuilder.build();
+        this.tagService = tagService;
         this.retry = retryRegistry.retry(RESILIENCE_INSTANCE);
         this.timeLimiter = timeLimiterRegistry.timeLimiter(RESILIENCE_INSTANCE);
         this.circuitBreaker = circuitBreakerRegistry.circuitBreaker(RESILIENCE_INSTANCE);
@@ -93,7 +98,9 @@ public class OpenAiRecipeClient implements AiRecipeClient {
                         .responseFormat(new ResponseFormat(ResponseFormat.Type.JSON_SCHEMA, converter.getJsonSchema()))
                         .build())
                 .system(SYSTEM_PROMPT)
-                .user("가진 재료: " + String.join(", ", ingredientNames))
+                .user("가진 재료: " + String.join(", ", ingredientNames)
+                        + "\n고를 수 있는 태그: " + String.join(", ",
+                        tagService.list(null).stream().map(TagResponse::name).toList()))
                 .call()
                 .content();
         AiRecipeDraft.Drafts drafts = content == null ? null : converter.convert(content);

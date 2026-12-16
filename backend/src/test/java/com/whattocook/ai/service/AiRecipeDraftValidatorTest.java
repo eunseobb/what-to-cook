@@ -12,6 +12,9 @@ import com.whattocook.ingredient.service.IngredientNormalizationService;
 import com.whattocook.recipe.domain.Difficulty;
 import com.whattocook.recipe.domain.Recipe;
 import com.whattocook.recipe.domain.RecipeSource;
+import com.whattocook.recipe.domain.Tag;
+import com.whattocook.recipe.domain.TagType;
+import com.whattocook.recipe.repository.TagRepository;
 import jakarta.validation.Validation;
 import java.math.BigDecimal;
 import java.util.Arrays;
@@ -31,6 +34,8 @@ class AiRecipeDraftValidatorTest {
 
     @Mock
     private IngredientNormalizationService normalizationService;
+    @Mock
+    private TagRepository tagRepository;
 
     private AiRecipeDraftValidator validator;
 
@@ -38,11 +43,14 @@ class AiRecipeDraftValidatorTest {
     private final Ingredient rice = ingredient("밥", 2L);
     private final Ingredient salt = ingredient("소금", 3L);
     private final Map<String, Ingredient> master = Map.of("달걀", egg, "밥", rice, "소금", salt);
+    private final Tag korean = tag(TagType.CUISINE, "한식", 1L);
+    private final Tag quick = tag(TagType.PURPOSE, "간편식", 2L);
 
     @BeforeEach
     void setUp() {
         validator = new AiRecipeDraftValidator(Validation.buildDefaultValidatorFactory().getValidator(),
-                normalizationService);
+                normalizationService, tagRepository);
+        given(tagRepository.findAllByOrderByIdAsc()).willReturn(List.of(korean, quick));
         // 실제 정규화 서비스처럼 입력 순서대로, 중복은 한 번만 매칭한다.
         given(normalizationService.normalize(anyCollection())).willAnswer(inv -> {
             List<String> names = List.copyOf(inv.<Collection<String>>getArgument(0));
@@ -68,6 +76,21 @@ class AiRecipeDraftValidatorTest {
             assertThat(r.getIngredients()).extracting(i -> i.getQuantity().toPlainString())
                     .containsExactly("2.00", "200.56", "0.01");
             assertThat(r.getSteps()).hasSize(1);
+            assertThat(r.getTags()).containsExactly(korean);
+        });
+    }
+
+    @Test
+    @DisplayName("태그 마스터에 없는 태그는 버리고, 마스터 태그가 하나도 없는 초안은 버린다")
+    void tags() {
+        List<Recipe> recipes = validator.toRecipes(List.of(
+                draft("마스터 태그 없음", List.of("퓨전", "아무거나")),
+                draft("태그 비어 있음", List.of()),
+                draft("일부만 마스터", Arrays.asList("퓨전", null, " 간편식 ", "한식", "한식"))), List.of(1L), "hash");
+
+        assertThat(recipes).singleElement().satisfies(r -> {
+            assertThat(r.getTitle()).isEqualTo("일부만 마스터");
+            assertThat(r.getTags()).containsExactlyInAnyOrder(korean, quick);
         });
     }
 
@@ -95,11 +118,21 @@ class AiRecipeDraftValidatorTest {
     }
 
     private static AiRecipeDraft draft(String title, int servings, AiRecipeDraft.Item... items) {
-        return new AiRecipeDraft(title, Difficulty.EASY, 10, servings, Arrays.asList(items), List.of("조리한다"));
+        return new AiRecipeDraft(title, Difficulty.EASY, 10, servings, Arrays.asList(items), List.of("조리한다"), List.of("한식"));
+    }
+
+    private static AiRecipeDraft draft(String title, List<String> tags) {
+        return new AiRecipeDraft(title, Difficulty.EASY, 10, 1, List.of(item("달걀", "1", "개")), List.of("조리한다"), tags);
     }
 
     private static AiRecipeDraft.Item item(String name, String quantity, String unit) {
         return new AiRecipeDraft.Item(name, new BigDecimal(quantity), unit);
+    }
+
+    private static Tag tag(TagType type, String name, Long id) {
+        Tag tag = new Tag(type, name);
+        ReflectionTestUtils.setField(tag, "id", id);
+        return tag;
     }
 
     private static Ingredient ingredient(String name, Long id) {

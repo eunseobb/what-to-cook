@@ -115,6 +115,18 @@ class PersonalizedRecommendationRepositoryTest {
     }
 
     @Test
+    @DisplayName("좋아요 받은 AI 레시피도 태그로 취향 점수를 받는다")
+    void aiRecipeTags() {
+        Recipe likedAi = recipe("좋아요 받은 AI 한식", RecipeSource.AI_GENERATED, List.of(korean), egg);
+        recipeLikeRepository.save(new RecipeLike(other, likedAi));
+        em.flush();
+
+        assertThat(repository.findTasteCandidates(user.getId(), HALF_LIFE, 10))
+                .extracting(TasteCandidate::getRecipeId, TasteCandidate::getTasteScore)
+                .containsExactly(tuple(likedAi.getId(), 1.0));
+    }
+
+    @Test
     @DisplayName("후보 수 제한만큼만 가져온다")
     void limit() {
         Recipe both = recipe("매운 한식", RecipeSource.COMMUNITY, List.of(korean, spicy), egg);

@@ -11,6 +11,9 @@ import static org.mockito.Mockito.verify;
 import com.whattocook.global.error.BusinessException;
 import com.whattocook.global.error.ErrorCode;
 import com.whattocook.recipe.domain.Difficulty;
+import com.whattocook.recipe.domain.TagType;
+import com.whattocook.recipe.dto.TagResponse;
+import com.whattocook.recipe.service.TagService;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.github.resilience4j.retry.RetryConfig;
@@ -39,7 +42,7 @@ class OpenAiRecipeClientTest {
 
     private static final String JSON = """
             {"recipes":[{"title":"달걀볶음밥","difficulty":"EASY","cookTimeMinutes":15,"servings":1,
-              "ingredients":[{"name":"달걀","quantity":2,"unit":"개"}],"steps":["달걀을 푼다","밥과 볶는다"]}]}
+              "ingredients":[{"name":"달걀","quantity":2,"unit":"개"}],"steps":["달걀을 푼다","밥과 볶는다"],"tags":["한식","간편식"]}]}
             """;
 
     private final ChatModel chatModel = mock(ChatModel.class);
@@ -47,7 +50,10 @@ class OpenAiRecipeClientTest {
 
     /** application.yml의 openai 인스턴스와 같은 규칙에 대기 시간·창 크기만 줄였다. */
     private static OpenAiRecipeClient client(ChatModel chatModel) {
-        return new OpenAiRecipeClient(ChatClient.builder(chatModel),
+        TagService tagService = mock(TagService.class);
+        given(tagService.list(null)).willReturn(List.of(new TagResponse(1L, TagType.CUISINE, "한식", "accent-sage"),
+                new TagResponse(2L, TagType.PURPOSE, "간편식", "accent-sage")));
+        return new OpenAiRecipeClient(ChatClient.builder(chatModel), tagService,
                 RetryRegistry.of(RetryConfig.custom().maxAttempts(3).waitDuration(Duration.ofMillis(1))
                         .retryExceptions(TransientAiException.class).build()),
                 TimeLimiterRegistry.of(TimeLimiterConfig.custom().timeoutDuration(Duration.ofMillis(200)).build()),
@@ -60,7 +66,7 @@ class OpenAiRecipeClientTest {
     }
 
     @Test
-    @DisplayName("strict JSON Schema로 요청하고 응답 JSON을 레시피 초안으로 바꾼다")
+    @DisplayName("strict JSON Schema로 요청하고 태그 마스터 이름을 알려 주며, 응답 JSON을 레시피 초안으로 바꾼다")
     @SuppressWarnings("unchecked")
     void generate() {
         given(chatModel.call(any(Prompt.class))).willReturn(response(JSON));
@@ -72,11 +78,12 @@ class OpenAiRecipeClientTest {
             assertThat(d.difficulty()).isEqualTo(Difficulty.EASY);
             assertThat(d.ingredients()).singleElement().satisfies(i -> assertThat(i.quantity()).isEqualByComparingTo("2"));
             assertThat(d.steps()).hasSize(2);
+            assertThat(d.tags()).containsExactly("한식", "간편식");
         });
 
         ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
         verify(chatModel).call(prompt.capture());
-        assertThat(prompt.getValue().getUserMessage().getText()).contains("달걀, 밥");
+        assertThat(prompt.getValue().getUserMessage().getText()).contains("달걀, 밥").contains("한식, 간편식");
         ResponseFormat format = ((OpenAiChatOptions) prompt.getValue().getOptions()).getResponseFormat();
         assertThat(format.getType()).isEqualTo(ResponseFormat.Type.JSON_SCHEMA);
         assertThat(format.getJsonSchema().getStrict()).isTrue();
@@ -85,7 +92,7 @@ class OpenAiRecipeClientTest {
         Map<String, Object> recipe = (Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>)
                 schema.get("properties")).get("recipes")).get("items");
         assertThat((List<String>) recipe.get("required"))
-                .containsExactlyInAnyOrder("title", "difficulty", "cookTimeMinutes", "servings", "ingredients", "steps");
+                .containsExactlyInAnyOrder("title", "difficulty", "cookTimeMinutes", "servings", "ingredients", "steps", "tags");
     }
 
     @Test
