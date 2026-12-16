@@ -34,6 +34,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -49,6 +50,7 @@ public class RecipeService {
     private final IngredientRepository ingredientRepository;
     private final UserRepository userRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final RecipeCache recipeCache;
 
     @Transactional
     public Long create(Long userId, RecipeCreateRequest request) {
@@ -97,9 +99,19 @@ public class RecipeService {
         return copyId;
     }
 
-    /** @param userId 로그인 사용자면 상세 조회를 취향 신호로 남긴다. 비로그인은 null */
+    /**
+     * 게시 중인 레시피만 캐시에 들어가므로 캐시 히트는 곧 게시 상태다.
+     * SUPPORTS: 캐시 히트에서는 DB 커넥션을 잡지 않고, 미스에서는 영속성 컨텍스트가 열려 있어 지연 로딩이 된다.
+     *
+     * @param userId 로그인 사용자면 상세 조회를 취향 신호로 남긴다. 비로그인은 null
+     */
+    @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
     public RecipeDetailResponse get(Long recipeId, Long userId) {
-        RecipeDetailResponse response = RecipeDetailResponse.from(findPublished(recipeId));
+        RecipeDetailResponse response = recipeCache.getDetail(recipeId).orElseGet(() -> {
+            RecipeDetailResponse loaded = RecipeDetailResponse.from(findPublished(recipeId));
+            recipeCache.putDetail(loaded);
+            return loaded;
+        });
         if (userId != null) {
             // shortcut: 같은 레시피를 다시 열 때마다 더한다, 새로고침 남용이 보이면 사용자·레시피별로 하루 1회만 센다.
             eventPublisher.publishEvent(new TasteSignalEvent(userId, recipeId, TasteSignal.VIEW));
@@ -152,11 +164,13 @@ public class RecipeService {
         if (request.tagIds() != null) {
             recipe.replaceTags(findTags(request.tagIds()));
         }
+        recipeCache.evictDetail(recipeId);
     }
 
     @Transactional
     public void delete(Long userId, Long recipeId) {
         findOwned(userId, recipeId).delete();
+        recipeCache.evictDetail(recipeId);
     }
 
     private Recipe findPublished(Long recipeId) {

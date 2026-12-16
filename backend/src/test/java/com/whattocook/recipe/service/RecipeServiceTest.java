@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.whattocook.global.common.CursorPageResponse;
@@ -24,6 +25,7 @@ import com.whattocook.recipe.domain.RecipeStep;
 import com.whattocook.recipe.domain.Tag;
 import com.whattocook.recipe.domain.TagType;
 import com.whattocook.recipe.dto.RecipeCreateRequest;
+import com.whattocook.recipe.dto.RecipeDetailResponse;
 import com.whattocook.recipe.dto.RecipeIngredientRequest;
 import com.whattocook.recipe.dto.RecipeStepRequest;
 import com.whattocook.recipe.dto.RecipeSummaryResponse;
@@ -66,6 +68,8 @@ class RecipeServiceTest {
 
     @Mock
     private ApplicationEventPublisher eventPublisher;
+    @Mock
+    private RecipeCache recipeCache;
 
     @InjectMocks
     private RecipeService recipeService;
@@ -199,6 +203,19 @@ class RecipeServiceTest {
 
         recipeService.get(5L, 1L);
         verify(eventPublisher).publishEvent(new TasteSignalEvent(1L, 5L, TasteSignal.VIEW));
+        verify(recipeCache, times(2)).putDetail(any());
+    }
+
+    @Test
+    @DisplayName("상세 캐시 히트면 DB를 조회하지 않고, 로그인 사용자의 취향 신호는 그대로 남긴다")
+    void getFromCache() {
+        RecipeDetailResponse cached = RecipeDetailResponse.from(recipe(5L));
+        given(recipeCache.getDetail(5L)).willReturn(Optional.of(cached));
+
+        assertThat(recipeService.get(5L, 1L)).isEqualTo(cached);
+        verify(recipeRepository, never()).findByIdAndStatus(any(), any());
+        verify(recipeCache, never()).putDetail(any());
+        verify(eventPublisher).publishEvent(new TasteSignalEvent(1L, 5L, TasteSignal.VIEW));
     }
 
     @Test
@@ -269,6 +286,7 @@ class RecipeServiceTest {
         assertThat(recipe.getServings()).isEqualTo(2);
         assertThat(recipe.getIngredients()).hasSize(1);
         assertThat(recipe.getSteps()).extracting(RecipeStep::getContent).containsExactly("새 단계");
+        verify(recipeCache).evictDetail(5L);
     }
 
     @Test
@@ -298,6 +316,7 @@ class RecipeServiceTest {
 
         assertThat(recipe.getStatus()).isEqualTo(RecipeStatus.DELETED);
         verify(recipeRepository, never()).delete(any());
+        verify(recipeCache).evictDetail(5L);
     }
 
     private static RecipeCreateRequest createRequest(List<RecipeIngredientRequest> ingredients) {
