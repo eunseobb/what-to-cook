@@ -87,12 +87,12 @@ class AiRecommendationIntegrationTest {
     }
 
     @Test
-    @DisplayName("처음엔 생성 작업을 폴링해 결과를 받고, 같은 재료 집합으로 다시 요청하면 LLM 없이 재사용한다")
+    @DisplayName("처음엔 생성 작업을 폴링해 마스터 태그가 붙은 결과를 받고, 같은 재료 집합으로 다시 요청하면 LLM 없이 재사용한다")
     void generateThenReuse() throws Exception {
         given(aiRecipeClient.generate(anyList())).willReturn(List.of(new AiRecipeDraft("달걀양파볶음", Difficulty.EASY, 10, 1,
                 List.of(new AiRecipeDraft.Item("달걀", new BigDecimal("2"), "개"),
                         new AiRecipeDraft.Item("양파", new BigDecimal("100"), "g")),
-                List.of("양파를 썬다", "달걀과 볶는다"), List.of())));
+                List.of("양파를 썬다", "달걀과 볶는다"), List.of("한식", "마스터에없는태그"))));
 
         String body = mockMvc.perform(request(user, "{\"ingredients\":[\"계란\",\"양파\"]}"))
                 .andExpect(status().isAccepted())
@@ -111,7 +111,9 @@ class AiRecommendationIntegrationTest {
                 .andExpect(jsonPath("$.recipes.length()").value(1))
                 .andExpect(jsonPath("$.recipes[0].title").value("달걀양파볶음"))
                 .andExpect(jsonPath("$.recipes[0].source").value("AI_GENERATED"))
-                .andExpect(jsonPath("$.recipes[0].ingredients[0].name").value("달걀"));
+                .andExpect(jsonPath("$.recipes[0].ingredients[0].name").value("달걀"))
+                .andExpect(jsonPath("$.recipes[0].tags.length()").value(1))
+                .andExpect(jsonPath("$.recipes[0].tags[0].name").value("한식"));
         mockMvc.perform(poll(other, jobId))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("AI002"));
