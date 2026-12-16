@@ -120,18 +120,44 @@ class PersonalizedRecommendationIntegrationTest {
     @Test
     @DisplayName("로그인 사용자가 상세를 조회하면 커밋 뒤 비동기로 그 레시피 태그의 취향 가중치가 오른다")
     void viewRaisesTasteWeight() throws Exception {
-        mockMvc.perform(get("/api/recipes/" + recipes.get(1).getId())
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtTokenProvider.createAccessToken(user.getId())))
-                .andExpect(status().isOk());
+        view(recipes.get(1));
 
         // 온보딩 1.0 + 상세 조회 0.5. 리스너가 다른 스레드에서 돌므로 반영될 때까지 잠깐 기다린다.
+        assertThat(awaitFavoriteWeight(1.5)).isCloseTo(1.5, within(1e-3));
+    }
+
+    @Test
+    @DisplayName("같은 레시피를 하루에 여러 번 열어도 가중치는 한 번만 오르고, 다른 레시피 조회는 따로 반영된다")
+    void viewCountsOncePerRecipePerDay() throws Exception {
+        view(recipes.get(1));
+        view(recipes.get(1));
+        view(recipes.get(1));
+        view(recipes.get(2));
+
+        // 온보딩 1.0 + 레시피 두 개 상세 조회 0.5씩. 중복 조회가 늦게 반영되는지 보려고 조금 더 기다린다.
+        awaitFavoriteWeight(2.0);
+        Thread.sleep(500);
+        assertThat(favoriteWeight()).isCloseTo(2.0, within(1e-3));
+    }
+
+    private void view(Recipe recipe) throws Exception {
+        mockMvc.perform(get("/api/recipes/" + recipe.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtTokenProvider.createAccessToken(user.getId())))
+                .andExpect(status().isOk());
+    }
+
+    private double awaitFavoriteWeight(double expected) throws InterruptedException {
         double weight = 0;
-        for (int i = 0; i < 50 && weight < 1.5; i++) {
+        for (int i = 0; i < 50 && weight < expected; i++) {
             Thread.sleep(100);
-            weight = tasteWeightRepository.findTasteWeights(user.getId(), 30 * 24 * 3600).stream()
-                    .filter(w -> w.getTagId().equals(favorite.getId())).mapToDouble(TagWeight::getWeight).sum();
+            weight = favoriteWeight();
         }
-        assertThat(weight).isCloseTo(1.5, within(1e-3));
+        return weight;
+    }
+
+    private double favoriteWeight() {
+        return tasteWeightRepository.findTasteWeights(user.getId(), 30 * 24 * 3600).stream()
+                .filter(w -> w.getTagId().equals(favorite.getId())).mapToDouble(TagWeight::getWeight).sum();
     }
 
     private MockHttpServletRequestBuilder request(String query) {
