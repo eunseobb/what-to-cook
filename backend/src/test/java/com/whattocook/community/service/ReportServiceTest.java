@@ -19,6 +19,7 @@ import com.whattocook.recipe.domain.Recipe;
 import com.whattocook.recipe.domain.RecipeSource;
 import com.whattocook.recipe.domain.RecipeStatus;
 import com.whattocook.recipe.repository.RecipeRepository;
+import com.whattocook.recipe.service.RecipeCache;
 import com.whattocook.user.domain.User;
 import com.whattocook.user.repository.UserRepository;
 import java.util.Optional;
@@ -43,6 +44,8 @@ class ReportServiceTest {
     private CommentRepository commentRepository;
     @Mock
     private UserRepository userRepository;
+    @Mock
+    private RecipeCache recipeCache;
 
     private ReportService reportService;
 
@@ -56,7 +59,7 @@ class ReportServiceTest {
     @BeforeEach
     void setUp() {
         reportService = new ReportService(reportRepository, recipeRepository, commentRepository, userRepository,
-                new ReportProperties(THRESHOLD));
+                new ReportProperties(THRESHOLD), recipeCache);
     }
 
     @Test
@@ -78,6 +81,7 @@ class ReportServiceTest {
         reportService.report(2L, new ReportCreateRequest(ReportTargetType.RECIPE, 5L));
 
         assertThat(recipe.getStatus()).isEqualTo(RecipeStatus.HIDDEN);
+        verify(recipeCache).evictDetail(5L);
     }
 
     @Test

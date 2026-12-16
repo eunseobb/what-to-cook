@@ -16,6 +16,7 @@ import com.whattocook.recipe.domain.Recipe;
 import com.whattocook.recipe.domain.RecipeSource;
 import com.whattocook.recipe.domain.RecipeStatus;
 import com.whattocook.recipe.repository.RecipeRepository;
+import com.whattocook.recipe.service.RecipeCache;
 import com.whattocook.recommendation.event.TasteSignal;
 import com.whattocook.recommendation.event.TasteSignalEvent;
 import com.whattocook.user.repository.UserRepository;
@@ -40,6 +41,8 @@ class PessimisticLockRecipeLikeServiceTest {
 
     @Mock
     private ApplicationEventPublisher eventPublisher;
+    @Mock
+    private RecipeCache recipeCache;
 
     @InjectMocks
     private PessimisticLockRecipeLikeService service;
@@ -57,6 +60,7 @@ class PessimisticLockRecipeLikeServiceTest {
 
         verify(recipeLikeRepository).save(any(RecipeLike.class));
         assertThat(recipe.getLikeCount()).isEqualTo(1);
+        verify(recipeCache).evictDetail(5L);
         verify(eventPublisher).publishEvent(new TasteSignalEvent(1L, 5L, TasteSignal.LIKE));
     }
 
