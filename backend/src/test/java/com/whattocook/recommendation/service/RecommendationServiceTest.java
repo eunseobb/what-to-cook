@@ -80,6 +80,22 @@ class RecommendationServiceTest {
     }
 
     @Test
+    @DisplayName("비선호 재료가 든 레시피는 같은 조건의 다른 레시피보다 뒤에 오고 목록에는 남는다")
+    void dislikePenalty() {
+        given(recommendationRepository.findMatchCandidates(1L, List.of(10L), List.of(), 0, 200)).willReturn(List.of(
+                new Candidate(2L, 2, 2, true), new Candidate(1L, 2, 2, false)));
+        given(recipeRepository.findAllById(List.of(2L, 1L))).willReturn(List.of(
+                recipe(1L, 0, List.of()), recipe(2L, 0, List.of())));
+
+        CursorPageResponse<RecommendedRecipeResponse> page = recommendationService.recommend(1L,
+                new RecommendationQuery(List.of(10L), List.of(), null, null));
+
+        assertThat(page.items()).extracting(r -> r.recipe().id()).containsExactly(1L, 2L);
+        // 일치율 1 × 0.6 - 감점 0.3
+        assertThat(page.items().get(1).score()).isCloseTo(0.3, within(1e-9));
+    }
+
+    @Test
     @DisplayName("커서는 순위 오프셋이며 다음 페이지를 이어서 준다")
     void paginate() {
         givenCandidates();

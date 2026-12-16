@@ -83,7 +83,7 @@ class RecommendationRepositoryTest {
     }
 
     @Test
-    @DisplayName("보유 재료가 든 커뮤니티 레시피를 일치율 순으로 추리고, 기본 양념은 세지 않으며 알레르기 재료 레시피는 뺀다")
+    @DisplayName("보유 재료가 든 커뮤니티 레시피를 일치율 순으로 추리고, 기본 양념은 세지 않으며 알레르기 재료 레시피는 빼고 비선호 재료 레시피는 표시만 한다")
     void findMatchCandidates() {
         Recipe full = recipe("달걀양파볶음", RecipeSource.COMMUNITY, egg, onion, soySauce);
         Recipe half = recipe("토마토달걀볶음", RecipeSource.COMMUNITY, egg, tomato);
@@ -98,8 +98,9 @@ class RecommendationRepositoryTest {
                 user.getId(), List.of(egg.getId(), onion.getId(), soySauce.getId()), List.of(), 0, 10);
 
         assertThat(candidates)
-                .extracting(MatchCandidate::getRecipeId, MatchCandidate::getMatchedCount, MatchCandidate::getRequiredCount)
-                .containsExactly(tuple(full.getId(), 2L, 2L), tuple(half.getId(), 1L, 2L));
+                .extracting(MatchCandidate::getRecipeId, MatchCandidate::getMatchedCount, MatchCandidate::getRequiredCount,
+                        MatchCandidate::getDisliked)
+                .containsExactly(tuple(full.getId(), 2L, 2L, false), tuple(half.getId(), 1L, 2L, true));
     }
 
     @Test
