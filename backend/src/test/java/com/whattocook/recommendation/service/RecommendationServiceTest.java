@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.whattocook.global.common.CursorPageResponse;
@@ -28,11 +30,16 @@ import com.whattocook.recommendation.repository.TasteWeightRepository;
 import com.whattocook.recommendation.repository.TasteWeightRepository.TagWeight;
 import com.whattocook.user.domain.User;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -48,8 +55,11 @@ class RecommendationServiceTest {
     private RecipeRepository recipeRepository;
     @Mock
     private TasteWeightRepository tasteWeightRepository;
+    @Mock
+    private RankingSnapshotStore snapshotStore;
 
     private RecommendationService recommendationService;
+    private final Map<Long, Recipe> recipes = new HashMap<>();
 
     private final User user = withId(new User("me@example.com", "hashed", "나"), 1L);
     private final Ingredient egg = withId(Ingredient.builder()
@@ -60,7 +70,8 @@ class RecommendationServiceTest {
     void setUp() {
         recommendationService = new RecommendationService(normalizationService, recommendationRepository,
                 recipeRepository, tasteWeightRepository,
-                new RecommendationProperties(0.6, 0.25, 0.15, 200, Duration.ofDays(30)));
+                new RecommendationProperties(0.6, 0.25, 0.15, 200, Duration.ofDays(30), Duration.ofMinutes(10)),
+                snapshotStore);
     }
 
     @Test
@@ -80,19 +91,40 @@ class RecommendationServiceTest {
     }
 
     @Test
-    @DisplayName("커서는 순위 오프셋이며 다음 페이지를 이어서 준다")
+    @DisplayName("첫 페이지 순위를 스냅샷으로 저장하고, 다음 페이지는 점수를 다시 매기지 않고 스냅샷의 오프셋부터 준다")
+    @SuppressWarnings("unchecked")
     void paginate() {
         givenCandidates();
+        ArgumentCaptor<List<RecommendationService.RankedRecipe>> saved = ArgumentCaptor.forClass(List.class);
 
         CursorPageResponse<RecommendedRecipeResponse> first =
                 recommendationService.recommend(1L, new RecommendationRequest(List.of("계란"), null, 2));
+        verify(snapshotStore).save(eq("ingredient:1:10:"), saved.capture());
+        given(snapshotStore.load("ingredient:1:10:", RecommendationService.RankedRecipe.class))
+                .willReturn(Optional.of(saved.getValue()));
         CursorPageResponse<RecommendedRecipeResponse> second =
                 recommendationService.recommend(1L, new RecommendationRequest(List.of("계란"), first.nextCursor(), 2));
 
         assertThat(first.items()).extracting(r -> r.recipe().id()).containsExactly(2L, 1L);
         assertThat(first.nextCursor()).isEqualTo("2");
         assertThat(second.items()).extracting(r -> r.recipe().id()).containsExactly(3L);
+        assertThat(second.items().get(0).matchRate()).isEqualTo(0.5);
         assertThat(second.hasNext()).isFalse();
+        verify(recommendationRepository, times(1)).findMatchCandidates(any(), any(), any(), anyInt(), anyInt());
+    }
+
+    @Test
+    @DisplayName("스냅샷이 만료됐으면 순위를 새로 매겨 같은 오프셋부터 주고, 삭제·숨김된 레시피는 뺀다")
+    void paginateWithoutSnapshot() {
+        givenCandidates();
+        recipes.get(3L).hide();
+
+        CursorPageResponse<RecommendedRecipeResponse> second =
+                recommendationService.recommend(1L, new RecommendationRequest(List.of("계란"), "2", 2));
+
+        assertThat(second.items()).isEmpty();
+        assertThat(second.hasNext()).isFalse();
+        verify(snapshotStore, never()).save(any(), any());
     }
 
     @Test
@@ -113,8 +145,7 @@ class RecommendationServiceTest {
     void recommendByQuery() {
         given(recommendationRepository.findMatchCandidates(1L, List.of(10L), List.of(100L), 1, 200)).willReturn(List.of(
                 new Candidate(1L, 1, 2), new Candidate(2L, 2, 2)));
-        given(recipeRepository.findAllById(List.of(1L, 2L))).willReturn(List.of(
-                recipe(1L, 0, List.of(korean)), recipe(2L, 0, List.of(korean))));
+        givenRecipes(recipe(1L, 0, List.of(korean)), recipe(2L, 0, List.of(korean)));
 
         CursorPageResponse<RecommendedRecipeResponse> page = recommendationService.recommend(1L,
                 new RecommendationQuery(List.of(10L, 10L), List.of(100L, 100L), null, null));
@@ -127,10 +158,19 @@ class RecommendationServiceTest {
         given(normalizationService.normalize(any())).willReturn(new IngredientNormalizationResult(List.of(egg), List.of()));
         given(recommendationRepository.findMatchCandidates(1L, List.of(10L), List.of(), 0, 200)).willReturn(List.of(
                 new Candidate(1L, 2, 2), new Candidate(2L, 1, 2), new Candidate(3L, 1, 2)));
-        given(recipeRepository.findAllById(List.of(1L, 2L, 3L))).willReturn(List.of(
-                recipe(1L, 0, List.of()), recipe(2L, 9, List.of(korean)), recipe(3L, 0, List.of())));
+        givenRecipes(recipe(1L, 0, List.of()), recipe(2L, 9, List.of(korean)), recipe(3L, 0, List.of()));
         given(tasteWeightRepository.findTasteWeights(1L, Duration.ofDays(30).toSeconds()))
                 .willReturn(List.of(new Weight(100L, 1.0)));
+    }
+
+    /** 요청한 id 중 있는 레시피만 돌려준다. 점수 계산과 페이지 조회가 서로 다른 id 목록으로 부른다. */
+    @SuppressWarnings("unchecked")
+    private void givenRecipes(Recipe... all) {
+        for (Recipe recipe : all) {
+            recipes.put(recipe.getId(), recipe);
+        }
+        given(recipeRepository.findAllById(any())).willAnswer(inv -> ((List<Long>) inv.getArgument(0)).stream()
+                .map(recipes::get).filter(Objects::nonNull).toList());
     }
 
     private Recipe recipe(Long id, int likeCount, List<Tag> tags) {
