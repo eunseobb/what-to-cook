@@ -104,8 +104,12 @@ app:
     max-file-size: 5MB
   report:
     hide-threshold: 5   # 누적 신고 수가 이 값에 이르면 레시피·댓글을 숨긴다.
+  ingredient:
+    request-rate-limit:    # 사용자별 재료 추가 요청 한도 (Redis). 마스터에 이미 있는 이름은 세지 않는다. 넘치면 429(I001)
+      max-requests: 20
+      window: P1D
   like:
-    strategy: redis        # redis(Redis 원자 연산, 기본) | lock(비관적 락). 부하 테스트 비교용 전환 스위치
+    strategy: redis       # redis(Redis 원자 연산, 기본) | lock(비관적 락). 부하 테스트 비교용 전환 스위치
     flush-interval: PT10S  # redis 방식에서 모은 카운트를 DB(recipe.like_count)에 반영하는 주기
   recommendation:
     # 정렬 점수 = 일치율 × match-weight + 취향 점수 × taste-weight + 인기도 × popularity-weight (각 점수 0~1)
