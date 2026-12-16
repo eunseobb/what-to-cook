@@ -225,6 +225,32 @@ class RecipeIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    @DisplayName("상세·인기 목록 첫 페이지는 Redis 캐시에서 주고, 수정하면 상세 캐시를 지워 바뀐 내용을 준다")
+    void detailAndPopularCache() throws Exception {
+        Tag tag = tagRepository.findAll().get(1);
+        Recipe recipe = recipeRepository.save(listed("캐시 원본", 1, tag));
+        String popular = "/api/recipes?sort=POPULAR&size=5&tag=" + tag.getId();
+
+        mockMvc.perform(get("/api/recipes/{id}", recipe.getId())).andExpect(jsonPath("$.title").value("캐시 원본"));
+        mockMvc.perform(get(popular)).andExpect(jsonPath("$.items[0].likeCount").value(1));
+
+        // API를 거치지 않고 DB만 바꾸면 캐시에 남은 값이 그대로 나온다.
+        recipe.changeTitle("DB만 바꿈");
+        recipe.increaseLikeCount();
+        recipeRepository.save(recipe);
+        mockMvc.perform(get("/api/recipes/{id}", recipe.getId())).andExpect(jsonPath("$.title").value("캐시 원본"));
+        mockMvc.perform(get(popular)).andExpect(jsonPath("$.items[0].likeCount").value(1));
+
+        mockMvc.perform(json(patch("/api/recipes/{id}", recipe.getId()), "{\"cookTimeMinutes\":20}")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(author)))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/recipes/{id}", recipe.getId()))
+                .andExpect(jsonPath("$.title").value("DB만 바꿈"))
+                .andExpect(jsonPath("$.likeCount").value(2))
+                .andExpect(jsonPath("$.cookTimeMinutes").value(20));
+    }
+
     private Recipe aiRecipe(String title, Ingredient ingredient) {
         return Recipe.builder().source(RecipeSource.AI_GENERATED).title(title)
                 .difficulty(Difficulty.EASY).cookTimeMinutes(10).servings(1)

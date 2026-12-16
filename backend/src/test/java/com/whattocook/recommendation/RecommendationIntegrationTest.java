@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.whattocook.global.security.JwtTokenProvider;
 import com.whattocook.ingredient.domain.Ingredient;
 import com.whattocook.ingredient.domain.IngredientCategory;
@@ -47,6 +48,8 @@ class RecommendationIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
+    @Autowired
+    private ObjectMapper objectMapper;
     @Autowired
     private JwtTokenProvider jwtTokenProvider;
     @Autowired
@@ -138,6 +141,34 @@ class RecommendationIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, bearer()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items.length()").value(2));
+    }
+
+    @Test
+    @DisplayName("다음 페이지는 첫 페이지 순위 스냅샷을 이어서 읽어, 그 사이 순위가 바뀌어도 중복·누락이 없다")
+    void paginateFromSnapshot() throws Exception {
+        Recipe soup = recipe("달걀국", egg);
+        recipes = List.of(recipes.get(0), recipes.get(1), recipes.get(2), soup);
+        String eggId = egg.getId().toString();
+        String onionId = onion.getId().toString();
+
+        // 일치율·인기도가 같으면 id가 큰 달걀국이 먼저다.
+        String first = mockMvc.perform(get("/api/recommendations").param("ingredient", eggId, onionId)
+                        .param("size", "1").header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(jsonPath("$.items[0].recipe.title").value("달걀국"))
+                .andExpect(jsonPath("$.hasNext").value(true))
+                .andReturn().getResponse().getContentAsString();
+        String cursor = objectMapper.readTree(first).get("nextCursor").asText();
+
+        // 새로 매기면 달걀양파볶음이 1위가 되어 오프셋 1에 달걀국이 다시 나오지만, 스냅샷을 읽으므로 그렇지 않다.
+        Recipe stirFry = recipes.get(0);
+        stirFry.increaseLikeCount();
+        recipeRepository.save(stirFry);
+        mockMvc.perform(get("/api/recommendations").param("ingredient", eggId, onionId)
+                        .param("size", "1").param("cursor", cursor).header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].recipe.title").value("달걀양파볶음"))
+                .andExpect(jsonPath("$.items[0].recipe.likeCount").value(1))
+                .andExpect(jsonPath("$.hasNext").value(false));
     }
 
     @Test
