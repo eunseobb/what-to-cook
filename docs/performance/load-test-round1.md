@@ -192,6 +192,18 @@ FROM recipe r WHERE r.id IN (/* recipe-ids.json 앞 5개 */);
    - 같은 재료 집합의 동시 생성 합치기(코드의 shortcut 주석과 같은 항목).
 5. **좋아요** — redis 전략이 lock보다 처리량 1.65배였지만 여전히 DB 풀을 다 쓴다. 행 insert/delete를 비동기·배치로 바꿀지 2회차에서 판단한다.
 
+## F7-1 캐싱 반영 (After 측정 필요)
+
+병목 후보 3번(인기 목록·상세 캐싱)을 F7-1에서 반영했다. 같은 스크립트(`run-scenario.sh popular`, `detail`)로 After를 아직 재지 않았다. **측정 필요** (F7-4 2회차에서 위 표와 같은 조건으로 잰다).
+
+| 대상 | 캐시 키 | 무효화 |
+|---|---|---|
+| 상세 `GET /api/recipes/{id}` | `recipe:detail:{id}` (TTL 10분) | 수정·삭제·신고 숨김·좋아요 수 DB 반영(flush)·demo 초기화 시 커밋 뒤 삭제. TTL은 삭제 실패 대비 상한 |
+| 인기 목록 첫 페이지 `GET /api/recipes?sort=POPULAR` | `recipe:popular:tags=…:days=…:source=…:size=…` (TTL 1분) | 지우지 않고 TTL로만 갱신. 비로그인·알레르기 없는 사용자만 함께 쓰고, 커서 페이지는 캐시하지 않는다 |
+
+- 인기도는 기존 좋아요 카운트 반영 배치(`RedisRecipeLikeService.flushLikeCounts`, 10초)가 집계하는 `like_count`를 그대로 쓴다.
+- 재측정 때 볼 것: ②④의 TPS·p95, DB CPU, Redis hits/misses(1회차는 0 / 12~14). 상세 캐시 히트도 조회 취향 신호 때문에 읽기 전용 트랜잭션(커넥션 대여)은 남아 있어, Hikari active는 크게 줄지 않을 수 있다.
+
 ## 한계
 
 - k6·앱·DB가 한 장비에서 CPU를 나눠 쓴다. 절대값보다 시나리오 사이 비교와 회차 사이 Before/After 비교에 쓴다.
