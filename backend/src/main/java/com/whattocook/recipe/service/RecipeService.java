@@ -46,6 +46,7 @@ public class RecipeService {
 
     private final RecipeRepository recipeRepository;
     private final TagRepository tagRepository;
+    private final TagService tagService;
     private final IngredientRepository ingredientRepository;
     private final UserRepository userRepository;
     private final ApplicationEventPublisher eventPublisher;
@@ -62,7 +63,7 @@ public class RecipeService {
                 .servings(request.servings())
                 .ingredients(toIngredients(request.ingredients()))
                 .steps(toSteps(request.steps()))
-                .tags(findTags(request.tagIds()))
+                .tags(tagService.withDifficultyTag(findTags(request.tagIds()), request.difficulty()))
                 .build();
         Long recipeId = recipeRepository.save(recipe).getId();
         eventPublisher.publishEvent(new TasteSignalEvent(userId, recipeId, TasteSignal.UPLOAD));
@@ -90,7 +91,7 @@ public class RecipeService {
                 .ingredients(source.getIngredients().stream()
                         .map(i -> new RecipeIngredient(i.getIngredient(), i.getQuantity(), i.getUnit())).toList())
                 .steps(source.getSteps().stream().map(s -> new RecipeStep(s.getContent(), s.getImageUrl())).toList())
-                .tags(source.getTags())
+                .tags(tagService.withDifficultyTag(source.getTags(), source.getDifficulty()))
                 .build();
         Long copyId = recipeRepository.save(copy).getId();
         eventPublisher.publishEvent(new TasteSignalEvent(userId, copyId, TasteSignal.UPLOAD));
@@ -149,8 +150,10 @@ public class RecipeService {
         if (request.steps() != null) {
             recipe.replaceSteps(toSteps(request.steps()));
         }
-        if (request.tagIds() != null) {
-            recipe.replaceTags(findTags(request.tagIds()));
+        if (request.tagIds() != null || request.difficulty() != null) {
+            // 난이도만 바뀌어도 기존 태그의 난이도 태그를 새 difficulty에 맞춘다.
+            recipe.replaceTags(tagService.withDifficultyTag(
+                    request.tagIds() != null ? findTags(request.tagIds()) : recipe.getTags(), recipe.getDifficulty()));
         }
     }
 
