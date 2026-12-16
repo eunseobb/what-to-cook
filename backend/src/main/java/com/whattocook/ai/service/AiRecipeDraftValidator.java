@@ -8,6 +8,8 @@ import com.whattocook.recipe.domain.Recipe;
 import com.whattocook.recipe.domain.RecipeIngredient;
 import com.whattocook.recipe.domain.RecipeSource;
 import com.whattocook.recipe.domain.RecipeStep;
+import com.whattocook.recipe.domain.Tag;
+import com.whattocook.recipe.repository.TagRepository;
 import jakarta.validation.Validator;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -16,6 +18,9 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,6 +32,7 @@ import org.springframework.stereotype.Component;
  * - 재료 마스터에 없는 재료나 같은 재료가 두 번 나오면 버린다 (매칭 실패 입력은 정규화 서비스가 로그로 남긴다)
  * - 사용자 재료를 하나도 쓰지 않으면 버린다
  * - 1인분 분량이 비현실적이면 버린다
+ * - 태그는 태그 마스터에 있는 이름만 남기고, 남은 태그가 없으면 버린다(취향 점수·카드 대표 태그에 쓰인다)
  */
 @Slf4j
 @Component
@@ -42,9 +48,12 @@ public class AiRecipeDraftValidator {
 
     private final Validator validator;
     private final IngredientNormalizationService normalizationService;
+    private final TagRepository tagRepository;
 
     public List<Recipe> toRecipes(List<AiRecipeDraft> drafts, Collection<Long> requestedIngredientIds,
                                   String ingredientSetHash) {
+        Map<String, Tag> tagsByName = tagRepository.findAllByOrderByIdAsc().stream()
+                .collect(Collectors.toMap(Tag::getName, Function.identity(), (a, b) -> a));
         List<Recipe> recipes = new ArrayList<>();
         for (AiRecipeDraft draft : drafts) {
             if (recipes.size() == MAX_RECIPES) {
@@ -52,19 +61,26 @@ public class AiRecipeDraftValidator {
             }
             String reason = rejectReason(draft);
             List<Ingredient> ingredients = null;
+            List<Tag> tags = null;
             if (reason == null) {
                 ingredients = matchIngredients(draft);
                 if (ingredients == null) {
                     reason = "재료 마스터에 없거나 중복된 재료";
                 } else if (ingredients.stream().noneMatch(i -> requestedIngredientIds.contains(i.getId()))) {
                     reason = "사용자 재료를 쓰지 않음";
+                } else {
+                    tags = draft.tags().stream().filter(Objects::nonNull)
+                            .map(name -> tagsByName.get(name.strip())).filter(Objects::nonNull).toList();
+                    if (tags.isEmpty()) {
+                        reason = "태그 마스터에 있는 태그 없음";
+                    }
                 }
             }
             if (reason != null) {
                 log.info("AI 레시피 초안 제외({}): {}", reason, draft == null ? null : draft.title());
                 continue;
             }
-            recipes.add(toRecipe(draft, ingredients, ingredientSetHash));
+            recipes.add(toRecipe(draft, ingredients, tags, ingredientSetHash));
         }
         return recipes;
     }
@@ -91,7 +107,8 @@ public class AiRecipeDraftValidator {
         return exact ? result.matched() : null;
     }
 
-    private static Recipe toRecipe(AiRecipeDraft draft, List<Ingredient> ingredients, String ingredientSetHash) {
+    private static Recipe toRecipe(AiRecipeDraft draft, List<Ingredient> ingredients, List<Tag> tags,
+                                   String ingredientSetHash) {
         List<AiRecipeDraft.Item> items = draft.ingredients();
         return Recipe.builder()
                 .source(RecipeSource.AI_GENERATED)
@@ -107,6 +124,7 @@ public class AiRecipeDraftValidator {
                                 items.get(i).unit()))
                         .toList())
                 .steps(draft.steps().stream().map(s -> new RecipeStep(s, null)).toList())
+                .tags(tags)
                 .build();
     }
 }
