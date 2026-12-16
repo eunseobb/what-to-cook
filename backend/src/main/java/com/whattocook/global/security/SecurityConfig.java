@@ -100,7 +100,7 @@ public class SecurityConfig {
         config.setAllowedOrigins(corsProperties.allowedOrigins());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
-        config.setExposedHeaders(List.of("Authorization"));
+        config.setExposedHeaders(List.of("Authorization", "Retry-After"));   // 429 재시도 시점을 웹 클라이언트가 읽게 한다.
         config.setAllowCredentials(false);   // 쿠키를 쓰지 않는다.
         config.setMaxAge(3600L);
 

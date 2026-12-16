@@ -30,7 +30,9 @@ public class AiRecommendationController {
     @Operation(summary = "AI 레시피 추천 요청",
             description = "같은 재료 집합으로 만든 AI 레시피가 있으면 바로 COMPLETED(200)로 준다. "
                     + "없으면 생성을 시작하고 PENDING(202)과 jobId를 준다: GET /api/recommendations/ai/{jobId}로 폴링한다. "
-                    + "생성 요청은 사용자별 한도가 있어 넘으면 429(AI006)를 준다(재사용은 세지 않는다).")
+                    + "같은 재료 집합을 이미 생성 중이면 그 작업의 jobId를 준다. "
+                    + "생성 요청은 사용자별 한도가 있어 넘으면 429(AI006)를, 생성 대기열이 차면 429(C007)를 준다(재사용은 세지 않는다). "
+                    + "429에는 Retry-After(초)가 있다: 그만큼 기다린 뒤 다시 요청한다.")
     @PostMapping
     public ResponseEntity<AiRecommendationResponse> request(@AuthenticationPrincipal Long userId,
                                                             @Valid @RequestBody AiRecommendationRequest request) {

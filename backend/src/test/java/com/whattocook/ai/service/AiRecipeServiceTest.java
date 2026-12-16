@@ -20,6 +20,7 @@ import com.whattocook.ai.dto.AiRecommendationResponse;
 import com.whattocook.ai.service.AiRecipeJobStore.Job;
 import com.whattocook.global.error.BusinessException;
 import com.whattocook.global.error.ErrorCode;
+import com.whattocook.global.error.RetryAfterException;
 import com.whattocook.ingredient.domain.Ingredient;
 import com.whattocook.ingredient.domain.IngredientCategory;
 import com.whattocook.ingredient.service.IngredientNormalizationResult;
@@ -35,6 +36,7 @@ import com.whattocook.user.domain.ExclusionType;
 import com.whattocook.user.domain.User;
 import com.whattocook.user.domain.UserExcludedIngredient;
 import com.whattocook.user.repository.UserExcludedIngredientRepository;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -181,6 +183,8 @@ class AiRecipeServiceTest {
                 .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.TOO_MANY_REQUESTS);
         verify(jobStore).save(jobId, Job.failed(1L, ErrorCode.TOO_MANY_REQUESTS));
         verify(jobStore).releaseInFlight(hash, jobId);
+        // LLM을 부르지 못했으니 한도를 되돌린다.
+        verify(rateLimiter).refund(1L);
     }
 
     @Test
@@ -192,10 +196,13 @@ class AiRecipeServiceTest {
         given(jobStore.create(any())).willReturn(jobId);
         given(jobStore.claimInFlight(hash, jobId)).willReturn(jobId);
         given(rateLimiter.tryAcquire(1L)).willReturn(false);
+        given(rateLimiter.retryAfter(1L)).willReturn(Duration.ofMillis(1_500));
 
         assertThatThrownBy(() -> service.request(1L, List.of("계란")))
-                .isInstanceOf(BusinessException.class)
-                .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.AI_RATE_LIMITED);
+                .isInstanceOfSatisfying(RetryAfterException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.AI_RATE_LIMITED);
+                    assertThat(e.retryAfterSeconds()).isEqualTo(2);
+                });
         verify(jobStore).save(jobId, Job.failed(1L, ErrorCode.TOO_MANY_REQUESTS));
         verify(jobStore).releaseInFlight(hash, jobId);
         assertThat(submitted).isEmpty();

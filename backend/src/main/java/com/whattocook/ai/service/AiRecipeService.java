@@ -7,6 +7,7 @@ import com.whattocook.ai.dto.AiRecommendationResponse;
 import com.whattocook.ai.service.AiRecipeJobStore.Job;
 import com.whattocook.global.error.BusinessException;
 import com.whattocook.global.error.ErrorCode;
+import com.whattocook.global.error.RetryAfterException;
 import com.whattocook.global.security.DemoSessionIdentity;
 import com.whattocook.ingredient.domain.Ingredient;
 import com.whattocook.ingredient.service.IngredientNormalizationService;
@@ -18,6 +19,7 @@ import com.whattocook.recipe.repository.RecipeRepository;
 import com.whattocook.user.demo.DemoSessionService;
 import com.whattocook.user.domain.ExclusionType;
 import com.whattocook.user.repository.UserExcludedIngredientRepository;
+import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -42,6 +44,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class AiRecipeService {
+
+    /** 대기열이 찼을 때 다시 시도하라고 알려 줄 시간. 생성 한 건(보통 10~20초)이 빠지기 전에 짧게 다시 확인한다. */
+    static final Duration QUEUE_FULL_RETRY_AFTER = Duration.ofSeconds(5);
 
     private final IngredientNormalizationService normalizationService;
     private final RecipeRepository recipeRepository;
@@ -98,7 +103,7 @@ public class AiRecipeService {
         // 실제로 LLM을 부르는 캐시 미스만 센다.
         if (!rateLimiter.tryAcquire(userId)) {
             abandon(jobId, userId, hash, demoSessionId);
-            throw new BusinessException(ErrorCode.AI_RATE_LIMITED);
+            throw new RetryAfterException(ErrorCode.AI_RATE_LIMITED, rateLimiter.retryAfter(userId));
         }
         try {
             executor.execute(() -> {
@@ -109,8 +114,9 @@ public class AiRecipeService {
                 }
             });
         } catch (RejectedExecutionException e) {
+            rateLimiter.refund(userId);
             abandon(jobId, userId, hash, demoSessionId);
-            throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS);
+            throw new RetryAfterException(ErrorCode.TOO_MANY_REQUESTS, QUEUE_FULL_RETRY_AFTER);
         }
         return AiRecommendationResponse.pending(jobId);
     }
