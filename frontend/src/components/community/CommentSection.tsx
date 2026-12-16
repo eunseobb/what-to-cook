@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { errorMessage } from '../../api/client'
 import { createComment, fetchComments, type CommentItem, type CommentPage } from '../../api/community'
 import { ReportButton } from './ReportButton'
@@ -105,8 +105,15 @@ export function CommentSection({ recipeId }: { recipeId: number }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [replyTo, setReplyTo] = useState<number | null>(null)
+  // 목록 요청 순번. 마지막 등록 전에 시작된 목록 응답은 등록을 세지 못했을 수 있어 totalCount를 덮지 않는다.
+  const requestSeq = useRef(0)
+  const lastSubmitSeq = useRef(0)
 
-  const applyPage = useCallback((page: CommentPage, append: boolean) => {
+  const applyCount = useCallback((count: number, seq: number) => {
+    if (seq > lastSubmitSeq.current) setTotalCount(count)
+  }, [])
+
+  const applyPage = useCallback((page: CommentPage, append: boolean, seq: number) => {
     // 등록하며 먼저 붙여 둔 내 댓글은 늦게 온 첫 페이지가 덮어쓰지 않게 뒤에 남기고, '더 보기'로 다시 오면 거른다
     setComments((prev) => {
       if (!append) {
@@ -117,14 +124,15 @@ export function CommentSection({ recipeId }: { recipeId: number }) {
       return [...prev, ...page.items.filter((c) => !seen.has(c.id))]
     })
     setNextCursor(page.hasNext ? page.nextCursor : null)
-    setTotalCount(page.totalCount)
+    applyCount(page.totalCount, seq)
     setError(null)
-  }, [])
+  }, [applyCount])
 
   async function loadMore(cursor: string) {
     setLoading(true)
+    const seq = ++requestSeq.current
     try {
-      applyPage(await fetchComments(recipeId, cursor), true)
+      applyPage(await fetchComments(recipeId, cursor), true, seq)
     } catch (e) {
       setError(errorMessage(e))
     } finally {
@@ -134,8 +142,9 @@ export function CommentSection({ recipeId }: { recipeId: number }) {
 
   useEffect(() => {
     let ignore = false
+    const seq = ++requestSeq.current
     fetchComments(recipeId)
-      .then((page) => !ignore && applyPage(page, false))
+      .then((page) => !ignore && applyPage(page, false, seq))
       .catch((e: unknown) => !ignore && setError(errorMessage(e)))
       .finally(() => !ignore && setLoading(false))
     return () => {
@@ -164,7 +173,12 @@ export function CommentSection({ recipeId }: { recipeId: number }) {
           ? add(prev)
           : prev.map((c) => (c.id === parentId ? { ...c, replies: add(c.replies) } : c)),
       )
-      setTotalCount((n) => n + 1)
+      // +1 하면 등록을 이미 센 목록 응답과 겹쳐 두 번 셀 수 있어, 등록 뒤 첫 페이지를 다시 받아 개수만 맞춘다
+      lastSubmitSeq.current = ++requestSeq.current
+      const seq = ++requestSeq.current
+      fetchComments(recipeId)
+        .then((page) => applyCount(page.totalCount, seq))
+        .catch(() => {}) // 개수만 못 맞춘 것이라 등록 성공 흐름은 막지 않는다
       setReplyTo(null)
       return true
     } catch (e) {
