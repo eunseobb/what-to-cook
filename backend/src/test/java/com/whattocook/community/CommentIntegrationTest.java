@@ -82,9 +82,9 @@ class CommentIntegrationTest {
         String path = "/api/recipes/" + recipe.getId() + "/comments";
         mockMvc.perform(json(post(path), "{\"content\":\"맛있어요\"}")).andExpect(status().isUnauthorized());
 
-        long rootId = create(path, writer, "{\"content\":\"맛있어요\"}");
-        long replyId = create(path, other, "{\"content\":\"저도요\",\"parentId\":%d}".formatted(rootId));
-        long secondId = create(path, other, "{\"content\":\"두 번째\"}");
+        long rootId = create(path, writer, "{\"content\":\"맛있어요\"}", 1);
+        long replyId = create(path, other, "{\"content\":\"저도요\",\"parentId\":%d}".formatted(rootId), 2);
+        long secondId = create(path, other, "{\"content\":\"두 번째\"}", 3);
 
         mockMvc.perform(json(post(path), "{\"content\":\"답글의 답글\",\"parentId\":%d}".formatted(replyId))
                         .header(HttpHeaders.AUTHORIZATION, bearer(writer)))
@@ -98,7 +98,8 @@ class CommentIntegrationTest {
                 .andExpect(jsonPath("$.items[0].replies[0].id").value(replyId))
                 .andExpect(jsonPath("$.items[0].replies[0].content").value("저도요"))
                 .andExpect(jsonPath("$.hasNext").value(true))
-                .andExpect(jsonPath("$.nextCursor").value(String.valueOf(rootId)));
+                .andExpect(jsonPath("$.nextCursor").value(String.valueOf(rootId)))
+                .andExpect(jsonPath("$.totalCount").value(3));
         mockMvc.perform(get(path).param("cursor", String.valueOf(rootId)))
                 .andExpect(jsonPath("$.items[0].id").value(secondId))
                 .andExpect(jsonPath("$.hasNext").value(false));
@@ -124,7 +125,8 @@ class CommentIntegrationTest {
                 .andExpect(jsonPath("$.items[0].deleted").value(true))
                 .andExpect(jsonPath("$.items[0].content").value("삭제된 댓글"))
                 .andExpect(jsonPath("$.items[0].authorNickname").doesNotExist())
-                .andExpect(jsonPath("$.items[0].replies[0].content").value("저도요"));
+                .andExpect(jsonPath("$.items[0].replies[0].content").value("저도요"))
+                .andExpect(jsonPath("$.totalCount").value(1));
 
         mockMvc.perform(json(patch("/api/comments/{id}", rootId), "{\"content\":\"되살리기\"}")
                         .header(HttpHeaders.AUTHORIZATION, bearer(writer)))
@@ -145,9 +147,13 @@ class CommentIntegrationTest {
                 .andExpect(jsonPath("$.code").value("R001"));
     }
 
-    private long create(String path, User user, String body) throws Exception {
+    private long create(String path, User user, String body, int expectedTotal) throws Exception {
         String response = mockMvc.perform(json(post(path), body).header(HttpHeaders.AUTHORIZATION, bearer(user)))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.authorId").value(user.getId()))
+                .andExpect(jsonPath("$.authorNickname").value(user.getNickname()))
+                // 방금 단 댓글까지 센 서버 집계값
+                .andExpect(jsonPath("$.totalCount").value(expectedTotal))
                 .andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(response).get("commentId").asLong();
     }

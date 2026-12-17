@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { errorMessage } from '../../api/client'
-import { createComment, fetchComments, type CommentItem } from '../../api/community'
-import type { CursorPage } from '../../api/recipe'
+import { createComment, fetchComments, type CommentItem, type CommentPage } from '../../api/community'
 import { ReportButton } from './ReportButton'
 import './community.css'
 
@@ -102,11 +101,22 @@ function CommentRow({ comment, reply = false, onReply }: CommentRowProps) {
 export function CommentSection({ recipeId }: { recipeId: number }) {
   const [comments, setComments] = useState<CommentItem[]>([])
   const [nextCursor, setNextCursor] = useState<string | null>(null)
+  const [totalCount, setTotalCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [replyTo, setReplyTo] = useState<number | null>(null)
+  // 목록 요청 순번. 마지막 등록 응답보다 먼저 시작된 목록 응답은 등록을 세지 못했을 수 있어 totalCount를 덮지 않는다.
+  const requestSeq = useRef(0)
+  const lastSubmitSeq = useRef(0)
+  // 댓글·답글 입력창의 등록이 겹치면 먼저 커밋된 등록의 작은 개수가 늦게 올 수 있어, 겹친 동안에는 큰 값만 반영한다
+  const pendingSubmits = useRef(0)
+  const overlapMaxCount = useRef(0)
 
-  const applyPage = useCallback((page: CursorPage<CommentItem>, append: boolean) => {
+  const applyCount = useCallback((count: number, seq: number) => {
+    if (seq >= lastSubmitSeq.current) setTotalCount(count)
+  }, [])
+
+  const applyPage = useCallback((page: CommentPage, append: boolean, seq: number) => {
     // 등록하며 먼저 붙여 둔 내 댓글은 늦게 온 첫 페이지가 덮어쓰지 않게 뒤에 남기고, '더 보기'로 다시 오면 거른다
     setComments((prev) => {
       if (!append) {
@@ -117,13 +127,15 @@ export function CommentSection({ recipeId }: { recipeId: number }) {
       return [...prev, ...page.items.filter((c) => !seen.has(c.id))]
     })
     setNextCursor(page.hasNext ? page.nextCursor : null)
+    applyCount(page.totalCount, seq)
     setError(null)
-  }, [])
+  }, [applyCount])
 
   async function loadMore(cursor: string) {
     setLoading(true)
+    const seq = ++requestSeq.current
     try {
-      applyPage(await fetchComments(recipeId, cursor), true)
+      applyPage(await fetchComments(recipeId, cursor), true, seq)
     } catch (e) {
       setError(errorMessage(e))
     } finally {
@@ -133,8 +145,9 @@ export function CommentSection({ recipeId }: { recipeId: number }) {
 
   useEffect(() => {
     let ignore = false
+    const seq = ++requestSeq.current
     fetchComments(recipeId)
-      .then((page) => !ignore && applyPage(page, false))
+      .then((page) => !ignore && applyPage(page, false, seq))
       .catch((e: unknown) => !ignore && setError(errorMessage(e)))
       .finally(() => !ignore && setLoading(false))
     return () => {
@@ -143,42 +156,46 @@ export function CommentSection({ recipeId }: { recipeId: number }) {
   }, [recipeId, applyPage])
 
   async function submit(content: string, parentId?: number) {
+    pendingSubmits.current++
     try {
-      const id = await createComment(recipeId, content, parentId)
-      // 오래된 순 목록이라 첫 페이지를 다시 받으면 새 댓글이 안 보일 수 있어, 응답 id로 목록·스레드 끝에 바로 붙인다.
-      // shortcut: 등록 응답에 작성자 정보가 없어 작성자를 '나'로 표시한다, 새로고침하면 실제 닉네임이 보인다
+      const { commentId: id, authorId, authorNickname, totalCount: count } = await createComment(recipeId, content, parentId)
+      // 오래된 순 목록이라 첫 페이지를 다시 받으면 새 댓글이 안 보일 수 있어, 응답으로 목록·스레드 끝에 바로 붙인다.
       const mine: CommentItem = {
         id,
         content,
-        authorId: null,
-        authorNickname: '나',
+        authorId,
+        authorNickname,
         deleted: false,
         hidden: false,
         createdAt: new Date().toISOString(),
         replies: [],
       }
-      // 등록 응답보다 먼저 온 목록에 이미 있으면 실제 닉네임이 담긴 조회 항목을 그대로 둔다
+      // 등록 응답보다 먼저 온 목록에 이미 있으면 조회 항목을 그대로 둔다
       const add = (list: CommentItem[]) => (list.some((c) => c.id === id) ? list : [...list, mine])
       setComments((prev) =>
         parentId === undefined
           ? add(prev)
           : prev.map((c) => (c.id === parentId ? { ...c, replies: add(c.replies) } : c)),
       )
+      // +1 하면 등록을 이미 센 목록 응답과 겹쳐 두 번 셀 수 있어, 서버가 등록 뒤 센 값으로 맞춘다
+      const seq = ++requestSeq.current
+      lastSubmitSeq.current = seq
+      overlapMaxCount.current = Math.max(overlapMaxCount.current, count)
+      applyCount(overlapMaxCount.current, seq)
       setReplyTo(null)
       return true
     } catch (e) {
       window.alert(errorMessage(e))
       return false
+    } finally {
+      if (--pendingSubmits.current === 0) overlapMaxCount.current = 0
     }
   }
-
-  // shortcut: 목록 API에 전체 댓글 수가 없어 지금까지 불러온 댓글·대댓글 수를 보여준다
-  const count = comments.reduce((sum, c) => sum + 1 + c.replies.length, 0)
 
   return (
     <section className="comments" aria-labelledby="comments-title">
       <h2 id="comments-title" className="comments__title">
-        댓글 {count}
+        댓글 {totalCount}
       </h2>
       <CommentForm placeholder="댓글을 남겨 주세요" onSubmit={(content) => submit(content)} />
       {error && (

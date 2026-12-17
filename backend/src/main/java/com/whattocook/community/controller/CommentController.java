@@ -2,10 +2,9 @@ package com.whattocook.community.controller;
 
 import com.whattocook.community.dto.CommentCreateRequest;
 import com.whattocook.community.dto.CommentCreateResponse;
-import com.whattocook.community.dto.CommentResponse;
+import com.whattocook.community.dto.CommentPageResponse;
 import com.whattocook.community.dto.CommentUpdateRequest;
 import com.whattocook.community.service.CommentService;
-import com.whattocook.global.common.CursorPageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
@@ -39,10 +38,11 @@ public class CommentController {
 
     @Operation(summary = "댓글 목록",
             description = "최상위 댓글을 오래된 순으로 커서 페이지네이션하고, 각 댓글에 대댓글을 붙여 준다. "
-                    + "다음 페이지는 응답의 nextCursor를 cursor로 보낸다.")
+                    + "다음 페이지는 응답의 nextCursor를 cursor로 보낸다. "
+                    + "totalCount는 삭제·숨김을 뺀 댓글·대댓글 수다.")
     @SecurityRequirements
     @GetMapping("/recipes/{recipeId}/comments")
-    public CursorPageResponse<CommentResponse> list(
+    public CommentPageResponse list(
             @PathVariable Long recipeId,
             @Parameter(description = "이전 페이지의 nextCursor") @RequestParam(required = false) Long cursor,
             @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size) {
@@ -54,7 +54,7 @@ public class CommentController {
     @ResponseStatus(HttpStatus.CREATED)
     public CommentCreateResponse create(@AuthenticationPrincipal Long userId, @PathVariable Long recipeId,
                                         @Valid @RequestBody CommentCreateRequest request) {
-        return new CommentCreateResponse(commentService.create(userId, recipeId, request));
+        return commentService.create(userId, recipeId, request);
     }
 
     @Operation(summary = "댓글 수정", description = "작성자만 가능.")

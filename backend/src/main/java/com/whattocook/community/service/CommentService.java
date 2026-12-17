@@ -2,6 +2,8 @@ package com.whattocook.community.service;
 
 import com.whattocook.community.domain.Comment;
 import com.whattocook.community.dto.CommentCreateRequest;
+import com.whattocook.community.dto.CommentCreateResponse;
+import com.whattocook.community.dto.CommentPageResponse;
 import com.whattocook.community.dto.CommentResponse;
 import com.whattocook.community.repository.CommentRepository;
 import com.whattocook.global.common.CursorPageResponse;
@@ -33,11 +35,11 @@ public class CommentService {
     private final UserRepository userRepository;
 
     /**
-     * 최상위 댓글을 커서로 페이지 나누고, 그 댓글들의 대댓글은 한 번에 붙인다(쿼리 2번).
+     * 최상위 댓글을 커서로 페이지 나누고, 그 댓글들의 대댓글은 한 번에 붙인다. 전체 댓글 수(삭제·숨김 제외)를 함께 준다.
      *
      * @param cursor 이전 페이지의 nextCursor(마지막 최상위 댓글 id). 첫 페이지는 null.
      */
-    public CursorPageResponse<CommentResponse> list(Long recipeId, Long cursor, int size) {
+    public CommentPageResponse list(Long recipeId, Long cursor, int size) {
         findPublishedRecipe(recipeId);
         List<Comment> roots = commentRepository.findRootPage(recipeId, cursor == null ? 0L : cursor, Limit.of(size + 1));
         // shortcut: 대댓글은 페이지 없이 전부 내려준다. 댓글당 대댓글이 수백 건이 되면 별도 API로 나눈다.
@@ -48,15 +50,19 @@ public class CommentService {
         List<CommentResponse> fetched = roots.stream()
                 .map(c -> CommentResponse.of(c, repliesByParent.getOrDefault(c.getId(), List.of())))
                 .toList();
-        return CursorPageResponse.of(fetched, size, c -> String.valueOf(c.id()));
+        return CommentPageResponse.of(CursorPageResponse.of(fetched, size, c -> String.valueOf(c.id())),
+                commentRepository.countByRecipeIdAndDeletedFalseAndHiddenFalse(recipeId));
     }
 
     @Transactional
-    public Long create(Long userId, Long recipeId, CommentCreateRequest request) {
+    public CommentCreateResponse create(Long userId, Long recipeId, CommentCreateRequest request) {
         Recipe recipe = findPublishedRecipe(recipeId);
         Comment parent = request.parentId() == null ? null : findReplyTarget(recipeId, request.parentId());
         Comment comment = new Comment(recipe, userRepository.getReferenceById(userId), parent, request.content());
-        return commentRepository.save(comment).getId();
+        Comment saved = commentRepository.save(comment);
+        // 작성자 닉네임은 지연 로딩이라 트랜잭션 안에서 응답을 만든다(open-in-view 꺼짐).
+        // 개수는 저장 뒤 같은 트랜잭션에서 세어 방금 단 댓글을 포함한다(JPQL 조회 전 자동 flush).
+        return CommentCreateResponse.of(saved, commentRepository.countByRecipeIdAndDeletedFalseAndHiddenFalse(recipeId));
     }
 
     @Transactional

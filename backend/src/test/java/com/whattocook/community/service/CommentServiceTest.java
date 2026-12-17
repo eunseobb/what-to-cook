@@ -9,9 +9,10 @@ import static org.mockito.Mockito.verify;
 
 import com.whattocook.community.domain.Comment;
 import com.whattocook.community.dto.CommentCreateRequest;
+import com.whattocook.community.dto.CommentCreateResponse;
+import com.whattocook.community.dto.CommentPageResponse;
 import com.whattocook.community.dto.CommentResponse;
 import com.whattocook.community.repository.CommentRepository;
-import com.whattocook.global.common.CursorPageResponse;
 import com.whattocook.global.error.BusinessException;
 import com.whattocook.global.error.ErrorCode;
 import com.whattocook.recipe.domain.Difficulty;
@@ -65,9 +66,11 @@ class CommentServiceTest {
         given(recipeRepository.findByIdAndStatus(5L, RecipeStatus.PUBLISHED)).willReturn(Optional.of(recipe));
         given(commentRepository.findRootPage(5L, 0L, Limit.of(3))).willReturn(List.of(root1, root2, root3));
         given(commentRepository.findRepliesByParentIds(List.of(10L, 11L, 12L))).willReturn(List.of(reply));
+        given(commentRepository.countByRecipeIdAndDeletedFalseAndHiddenFalse(5L)).willReturn(3L);
 
-        CursorPageResponse<CommentResponse> page = commentService.list(5L, null, 2);
+        CommentPageResponse page = commentService.list(5L, null, 2);
 
+        assertThat(page.totalCount()).isEqualTo(3L);
         assertThat(page.items()).extracting(CommentResponse::id).containsExactly(10L, 11L);
         assertThat(page.hasNext()).isTrue();
         assertThat(page.nextCursor()).isEqualTo("11");
@@ -131,12 +134,13 @@ class CommentServiceTest {
         given(commentRepository.findById(10L)).willReturn(Optional.of(root));
         given(userRepository.getReferenceById(1L)).willReturn(writer);
         given(commentRepository.save(any(Comment.class))).willAnswer(inv -> withId(inv.getArgument(0), 20L));
+        given(commentRepository.countByRecipeIdAndDeletedFalseAndHiddenFalse(5L)).willReturn(4L);
 
-        Long id = commentService.create(1L, 5L, new CommentCreateRequest(" 답변 ", 10L));
+        CommentCreateResponse response = commentService.create(1L, 5L, new CommentCreateRequest(" 답변 ", 10L));
 
         ArgumentCaptor<Comment> captor = ArgumentCaptor.forClass(Comment.class);
         verify(commentRepository).save(captor.capture());
-        assertThat(id).isEqualTo(20L);
+        assertThat(response).isEqualTo(new CommentCreateResponse(20L, 1L, "작성자", 4L));
         assertThat(captor.getValue().getParent()).isSameAs(root);
         assertThat(captor.getValue().getContent()).isEqualTo("답변");
     }
