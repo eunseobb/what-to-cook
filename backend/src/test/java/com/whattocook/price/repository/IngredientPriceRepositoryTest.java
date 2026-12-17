@@ -66,6 +66,36 @@ class IngredientPriceRepositoryTest {
     }
 
     @Test
+    @DisplayName("카테고리 평균 후보: 같은 카테고리·기준 단위 재료마다 네이버 최신값 우선, 없으면 수동 시드 최신값 한 건")
+    void findCurrentPricesInCategory() {
+        Ingredient target = ingredient("양파");
+        Ingredient naverAndManual = ingredient("감자");
+        Ingredient manualOnly = ingredient("당근");
+        Ingredient otherUnit = ingredientRepository.save(Ingredient.builder().name("달걀")
+                .category(IngredientCategory.VEGETABLE).baseUnit("개").build());
+        Ingredient otherCategory = ingredientRepository.save(Ingredient.builder().name("소고기")
+                .category(IngredientCategory.MEAT).baseUnit("g").build());
+        priceRepository.saveAll(List.of(
+                new IngredientPrice(target, new BigDecimal("100"), MORNING, PriceSource.NAVER_SHOPPING),
+                new IngredientPrice(naverAndManual, new BigDecimal("3"), MORNING, PriceSource.NAVER_SHOPPING),
+                new IngredientPrice(naverAndManual, new BigDecimal("4"), MORNING.plusHours(12),
+                        PriceSource.NAVER_SHOPPING),
+                new IngredientPrice(naverAndManual, new BigDecimal("9"), MORNING.plusDays(1), PriceSource.MANUAL),
+                new IngredientPrice(manualOnly, new BigDecimal("5"), MORNING.minusDays(2), PriceSource.MANUAL),
+                new IngredientPrice(manualOnly, new BigDecimal("6"), MORNING.minusDays(1), PriceSource.MANUAL),
+                new IngredientPrice(otherUnit, new BigDecimal("300"), MORNING, PriceSource.MANUAL),
+                new IngredientPrice(otherCategory, new BigDecimal("50"), MORNING, PriceSource.MANUAL)));
+        em.flush();
+        em.clear();
+
+        List<IngredientPrice> found = priceRepository.findCurrentPricesInCategory("VEGETABLE", "g", target.getId());
+
+        assertThat(found).extracting(IngredientPrice::getPricePerBaseUnit)
+                .usingElementComparator(BigDecimal::compareTo)
+                .containsExactlyInAnyOrder(new BigDecimal("4"), new BigDecimal("6"));
+    }
+
+    @Test
     @DisplayName("활성 매핑만 재료·단위 환산과 함께 읽는다")
     void findAllEnabledWithIngredient() {
         Ingredient onion = ingredient("양파");
