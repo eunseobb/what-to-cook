@@ -108,6 +108,9 @@ export function CommentSection({ recipeId }: { recipeId: number }) {
   // 목록 요청 순번. 마지막 등록 응답보다 먼저 시작된 목록 응답은 등록을 세지 못했을 수 있어 totalCount를 덮지 않는다.
   const requestSeq = useRef(0)
   const lastSubmitSeq = useRef(0)
+  // 댓글·답글 입력창의 등록이 겹치면 먼저 커밋된 등록의 작은 개수가 늦게 올 수 있어, 겹친 동안에는 큰 값만 반영한다
+  const pendingSubmits = useRef(0)
+  const overlapMaxCount = useRef(0)
 
   const applyCount = useCallback((count: number, seq: number) => {
     if (seq >= lastSubmitSeq.current) setTotalCount(count)
@@ -153,6 +156,7 @@ export function CommentSection({ recipeId }: { recipeId: number }) {
   }, [recipeId, applyPage])
 
   async function submit(content: string, parentId?: number) {
+    pendingSubmits.current++
     try {
       const { commentId: id, authorId, authorNickname, totalCount: count } = await createComment(recipeId, content, parentId)
       // 오래된 순 목록이라 첫 페이지를 다시 받으면 새 댓글이 안 보일 수 있어, 응답으로 목록·스레드 끝에 바로 붙인다.
@@ -176,12 +180,15 @@ export function CommentSection({ recipeId }: { recipeId: number }) {
       // +1 하면 등록을 이미 센 목록 응답과 겹쳐 두 번 셀 수 있어, 서버가 등록 뒤 센 값으로 맞춘다
       const seq = ++requestSeq.current
       lastSubmitSeq.current = seq
-      applyCount(count, seq)
+      overlapMaxCount.current = Math.max(overlapMaxCount.current, count)
+      applyCount(overlapMaxCount.current, seq)
       setReplyTo(null)
       return true
     } catch (e) {
       window.alert(errorMessage(e))
       return false
+    } finally {
+      if (--pendingSubmits.current === 0) overlapMaxCount.current = 0
     }
   }
 
