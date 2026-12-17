@@ -53,7 +53,7 @@ interface AiPaths {
 const client = api as unknown as Client<AiPaths>
 
 const POLL_INTERVAL_MS = 2000
-// 백엔드 LLM 타임아웃(30s)과 재시도를 넉넉히 덮는 시간. 넘으면 타임아웃(AI004)으로 본다.
+// 백엔드 대기열 대기 상한(app.ai.queue-timeout 20s)과 LLM 타임아웃(30s)·재시도를 덮는 시간. 넘으면 타임아웃(AI004)으로 본다.
 const POLL_LIMIT_MS = 120_000
 
 const sleep = (ms: number, signal: AbortSignal) =>
@@ -70,6 +70,23 @@ const sleep = (ms: number, signal: AbortSignal) =>
   })
 
 /**
+ * 생성 대기열이 차서 429(C007)를 받으면 한도를 쓰지 않으므로, 서버가 준 Retry-After만큼 기다렸다 다시 요청한다.
+ * 그 밖의 실패는 Retry-After를 담은 ApiError로 던진다(한도 초과 AI006은 다음 창까지 남은 시간).
+ */
+async function postRequest(ingredients: string[], signal: AbortSignal): Promise<AiRecommendationResponse> {
+  for (;;) {
+    const { data, error, response } = await client.POST('/api/recommendations/ai', { body: { ingredients }, signal })
+    if (data !== undefined) return data
+    const retryAfter = Number(response.headers.get('Retry-After')) || undefined
+    if (response.status === 429 && error?.code === 'C007' && retryAfter) {
+      await sleep(retryAfter * 1000, signal)
+      continue
+    }
+    throw new ApiError(response.status, error?.message ?? '요청에 실패했어요', error?.code, retryAfter)
+  }
+}
+
+/**
  * AI 레시피를 요청하고 생성이 끝날 때까지 결과를 폴링한다.
  * 같은 재료로 만든 레시피가 있으면 바로 돌려받는다. 실패하면 ApiError(code = 백엔드 ErrorCode)를 던진다.
  */
@@ -79,7 +96,7 @@ export async function recommendWithAi(ingredients: string[], signal: AbortSignal
   const limited = AbortSignal.any([signal, timeout])
   let job: AiRecommendationResponse
   try {
-    job = await unwrap(client.POST('/api/recommendations/ai', { body: { ingredients }, signal: limited }))
+    job = await postRequest(ingredients, limited)
     while (job.status === 'PENDING') {
       await sleep(POLL_INTERVAL_MS, limited)
       const { jobId } = job

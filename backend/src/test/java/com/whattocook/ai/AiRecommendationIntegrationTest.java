@@ -3,6 +3,7 @@ package com.whattocook.ai;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -26,7 +27,16 @@ import com.whattocook.support.TestcontainersConfiguration;
 import com.whattocook.user.domain.User;
 import com.whattocook.user.repository.UserRepository;
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,6 +45,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -58,6 +69,8 @@ class AiRecommendationIntegrationTest {
     private IngredientRepository ingredientRepository;
     @Autowired
     private RecipeRepository recipeRepository;
+    @Autowired
+    private StringRedisTemplate redisTemplate;
     /** 실제 OpenAI를 부르지 않는다. */
     @MockitoBean
     private AiRecipeClient aiRecipeClient;
@@ -124,6 +137,75 @@ class AiRecommendationIntegrationTest {
                 .andExpect(jsonPath("$.status").value("COMPLETED"))
                 .andExpect(jsonPath("$.recipes[0].title").value("달걀양파볶음"));
         verify(aiRecipeClient, times(1)).generate(anyList());
+    }
+
+    @Test
+    @DisplayName("같은 재료 집합을 여러 사용자가 동시에 요청하면 LLM은 한 번만 부르고 모두 같은 작업으로 결과를 받는다")
+    void concurrentSameIngredientSetCallsLlmOnce() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        given(aiRecipeClient.generate(anyList())).willAnswer(inv -> {
+            // 모든 요청이 접수될 때까지 생성을 끝내지 않아, 진행 중 작업에 붙는 경로를 확실히 탄다.
+            release.await(10, TimeUnit.SECONDS);
+            return List.of(new AiRecipeDraft("달걀양파볶음", Difficulty.EASY, 10, 1,
+                    List.of(new AiRecipeDraft.Item("달걀", new BigDecimal("2"), "개"),
+                            new AiRecipeDraft.Item("양파", new BigDecimal("100"), "g")),
+                    List.of("양파를 썬다", "달걀과 볶는다")));
+        });
+
+        int requests = 6;
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(requests);
+        List<Future<String>> jobIds = new ArrayList<>();
+        try {
+            for (int i = 0; i < requests; i++) {
+                User requester = i % 2 == 0 ? user : other;
+                jobIds.add(pool.submit(() -> {
+                    start.await();
+                    String body = mockMvc.perform(request(requester, "{\"ingredients\":[\"계란\",\"양파\"]}"))
+                            .andExpect(status().isAccepted())
+                            .andReturn().getResponse().getContentAsString();
+                    return JsonPath.read(body, "$.jobId");
+                }));
+            }
+            start.countDown();
+            Set<String> distinct = new HashSet<>();
+            for (Future<String> jobId : jobIds) {
+                distinct.add(jobId.get(10, TimeUnit.SECONDS));
+            }
+            assertThat(distinct).hasSize(1);
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+
+        String jobId = jobIds.get(0).get();
+        for (User requester : List.of(user, other)) {
+            String status = "PENDING";
+            for (int i = 0; i < 50 && status.equals("PENDING"); i++) {
+                Thread.sleep(100);
+                status = JsonPath.read(mockMvc.perform(poll(requester, jobId)).andReturn().getResponse()
+                        .getContentAsString(), "$.status");
+            }
+            assertThat(status).isEqualTo("COMPLETED");
+        }
+        verify(aiRecipeClient, times(1)).generate(anyList());
+    }
+
+    @Test
+    @DisplayName("생성 한도를 넘으면 429(AI006)와 함께 한도 창이 끝날 때까지의 Retry-After(초)를 준다")
+    void rateLimitedHasRetryAfter() throws Exception {
+        String key = "ai:rate-limit:" + user.getId();
+        redisTemplate.opsForValue().set(key, "10", Duration.ofSeconds(60));
+        try {
+            String retryAfter = mockMvc.perform(request(user, "{\"ingredients\":[\"계란\",\"양파\"]}"))
+                    .andExpect(status().isTooManyRequests())
+                    .andExpect(jsonPath("$.code").value("AI006"))
+                    .andReturn().getResponse().getHeader(HttpHeaders.RETRY_AFTER);
+            assertThat(Long.parseLong(retryAfter)).isBetween(1L, 60L);
+            verify(aiRecipeClient, never()).generate(anyList());
+        } finally {
+            redisTemplate.delete(key);
+        }
     }
 
     @Test
