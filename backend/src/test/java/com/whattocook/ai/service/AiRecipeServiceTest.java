@@ -269,6 +269,22 @@ class AiRecipeServiceTest {
     }
 
     @Test
+    @DisplayName("재조회로 완료한 뒤 요청자 알레르기 조회가 실패해도 공유 작업은 COMPLETED로 남는다")
+    void completedJobSurvivesResponseFailure() {
+        givenOwnedEgg();
+        given(recipeRepository.findAllByIngredientSetHashAndSourceAndStatusOrderByIdAsc(any(), any(), any()))
+                .willReturn(List.of(), List.of(aiRecipe(100L, egg)));
+        given(jobStore.create(any())).willReturn(jobId);
+        given(jobStore.claimInFlight(hash, jobId)).willReturn(jobId);
+        given(excludedIngredientRepository.findAllByUserIdOrderByIngredientIdAsc(1L))
+                .willThrow(new QueryTimeoutException("db down"));
+
+        assertThatThrownBy(() -> service.request(1L, List.of("계란"))).isInstanceOf(QueryTimeoutException.class);
+        verify(jobStore).save(jobId, new Job(1L, AiRecipeJobStatus.COMPLETED, List.of(100L)));
+        verify(jobStore, never()).save(jobId, Job.failed(1L, ErrorCode.TOO_MANY_REQUESTS));
+    }
+
+    @Test
     @DisplayName("락을 얻은 뒤 재조회가 실패하면 작업을 FAILED로 남기고 락을 풀고 예외를 그대로 던진다")
     void recheckFailsAfterClaim() {
         givenOwnedEgg();
