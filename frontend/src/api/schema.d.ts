@@ -3,10 +3,808 @@
  * Do not make direct changes to the file.
  */
 
-export type paths = Record<string, never>;
+export interface paths {
+    "/api/users/me/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 내 온보딩 정보 조회 */
+        get: operations["get"];
+        /**
+         * 내 온보딩 정보 저장
+         * @description 선호 태그·알레르기·비선호 재료를 통째로 교체한다. 생략하거나 비운 목록은 모두 지운다.
+         */
+        put: operations["replace"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/uploads/presigned-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 이미지 업로드 URL 발급
+         * @description 대표·단계 이미지용 Presigned PUT URL을 발급한다. uploadUrl로 파일을 PUT할 때 Content-Type과 Content-Length를 요청한 값 그대로 보내고, 업로드가 끝나면 imageUrl을 레시피 등록·수정에 쓴다.
+         */
+        post: operations["issuePresignedUrl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 신고
+         * @description 레시피나 댓글을 신고한다. 같은 대상은 한 번만 신고할 수 있고, 자신의 글은 신고할 수 없다. 누적 신고 수가 기준값에 이르면 대상이 숨겨진다.
+         */
+        post: operations["report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recommendations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 재료 ID·태그 조건 레시피 추천
+         * @description 검색 화면 URL과 같은 쿼리스트링(?ingredient=1&ingredient=5&tag=3&tag=7)으로 추천한다. 재료는 자동완성 결과의 표준 재료 ID, 태그는 태그 ID이며 태그는 모두 가진 레시피만 남긴다. 점수·필터는 POST 추천과 같다.
+         */
+        get: operations["recommendByQuery"];
+        put?: never;
+        /**
+         * 재료 기반 커뮤니티 레시피 추천
+         * @description 보유 재료로 만들 수 있는 커뮤니티 레시피를 일치율·취향·인기도 점수순으로 준다. 알레르기 재료가 든 레시피는 뺀다. 다음 페이지는 응답의 nextCursor를 cursor로 보낸다.
+         */
+        post: operations["recommend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recommendations/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * AI 레시피 추천 요청
+         * @description 같은 재료 집합으로 만든 AI 레시피가 있으면 바로 COMPLETED(200)로 준다. 없으면 생성을 시작하고 PENDING(202)과 jobId를 준다: GET /api/recommendations/ai/{jobId}로 폴링한다. 생성 요청은 사용자별 한도가 있어 넘으면 429(AI006)를 준다(재사용은 세지 않는다).
+         */
+        post: operations["request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recipes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 레시피 목록
+         * @description 태그·기간·출처 필터와 정렬을 고른 커서 페이지네이션. 숨김·삭제된 레시피는 빠진다.
+         *     로그인하면 알레르기 재료가 든 레시피를 뺀다.
+         *     다음 페이지는 같은 조건에 응답의 nextCursor를 cursor로 보낸다. 커서 형식은 정렬마다 다르다.
+         *     예: 둘러보기 탭 `?sort=POPULAR&days=7`, AI 섹션 `?source=AI_GENERATED`
+         */
+        get: operations["list"];
+        put?: never;
+        /**
+         * 레시피 등록
+         * @description 이미지는 업로드가 끝난 URL만 받는다.
+         */
+        post: operations["create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recipes/{recipeId}/likes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 좋아요
+         * @description 사용자당 1회. 이미 좋아요했으면 409(L001). 레시피의 likeCount는 주기적으로 반영된다.
+         */
+        post: operations["like"];
+        /**
+         * 좋아요 취소
+         * @description 좋아요하지 않았으면 404(L002).
+         */
+        delete: operations["unlike"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recipes/{recipeId}/fork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * AI 레시피를 내 레시피로 가져오기
+         * @description AI 생성 레시피를 내 커뮤니티 레시피로 복사한다. 편집은 응답 id로 레시피 수정 API를 쓴다.
+         */
+        post: operations["fork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recipes/{recipeId}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 댓글 목록
+         * @description 최상위 댓글을 오래된 순으로 커서 페이지네이션하고, 각 댓글에 대댓글을 붙여 준다. 다음 페이지는 응답의 nextCursor를 cursor로 보낸다.
+         */
+        get: operations["list_1"];
+        put?: never;
+        /**
+         * 댓글 등록
+         * @description parentId를 보내면 대댓글. 대댓글에는 답글을 달 수 없다.
+         */
+        post: operations["create_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recipes/{recipeId}/bookmarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 레시피 저장
+         * @description 멱등. 이미 저장한 레시피여도 204. 삭제된 레시피는 404(R001).
+         */
+        post: operations["bookmark"];
+        /**
+         * 레시피 저장 해제
+         * @description 멱등. 저장하지 않은 레시피여도 204.
+         */
+        delete: operations["unbookmark"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 회원가입 */
+        post: operations["signup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 토큰 재발급
+         * @description Refresh 토큰을 새 토큰 쌍으로 교체한다. 쓴 Refresh 토큰은 무효가 된다.
+         */
+        post: operations["refresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/oauth/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 소셜 로그인
+         * @description 카카오(kakao)·구글(google) 인가 코드로 로그인한다. 처음이면 가입시키고 newUser=true를 돌려준다.
+         *     인증된 이메일이 같은 기존 사용자가 있으면 그 계정에 연결한다.
+         */
+        post: operations["socialLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 로그아웃
+         * @description Refresh 토큰을 폐기한다.
+         */
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 로그인
+         * @description Access 토큰과 Refresh 토큰을 발급한다.
+         */
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recipes/{recipeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 레시피 상세 */
+        get: operations["get_1"];
+        put?: never;
+        post?: never;
+        /**
+         * 레시피 삭제
+         * @description 작성자만 가능.
+         */
+        delete: operations["delete"];
+        options?: never;
+        head?: never;
+        /**
+         * 레시피 수정
+         * @description 작성자만 가능. 보낸 필드만 바꾸고, 재료·단계·태그 목록은 보내면 통째로 교체한다.
+         */
+        patch: operations["update"];
+        trace?: never;
+    };
+    "/api/comments/{commentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 댓글 삭제
+         * @description 작성자만 가능. 대댓글이 있으면 "삭제된 댓글"로 남는다.
+         */
+        delete: operations["delete_1"];
+        options?: never;
+        head?: never;
+        /**
+         * 댓글 수정
+         * @description 작성자만 가능.
+         */
+        patch: operations["update_1"];
+        trace?: never;
+    };
+    "/api/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 태그 목록
+         * @description 온보딩·레시피 태그 선택지. type을 주면 그 종류만 준다.
+         */
+        get: operations["list_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recommendations/personalized": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 내 취향 추천 목록
+         * @description 재료 입력 없이 선호 태그 취향 점수와 인기도로 정렬한 레시피를 준다. 알레르기 재료가 든 레시피는 뺀다. 다음 페이지는 응답의 nextCursor를 cursor로 보낸다.
+         */
+        get: operations["recommend_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recommendations/ai/{jobId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * AI 레시피 추천 결과 조회
+         * @description PENDING이면 잠시 뒤 다시 조회한다. FAILED면 errorCode(AI003 서킷 오픈, AI004 타임아웃, AI005 생성 실패)를 보고 다시 요청한다.
+         */
+        get: operations["get_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recipes/{recipeId}/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 내 좋아요·저장 여부
+         * @description 로그인 필요. 상세 화면의 좋아요·저장 버튼 초기 상태에 쓴다.
+         */
+        get: operations["get_3"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/recipes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 내 레시피
+         * @description 작성한 게시 레시피 최신순. 다음 페이지는 nextCursor를 cursor로 보낸다.
+         */
+        get: operations["myRecipes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/bookmarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 저장한 레시피
+         * @description 저장한 순서 최신순. 숨김·삭제된 레시피는 빠진다.
+         */
+        get: operations["bookmarks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ingredients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 재료 ID로 조회
+         * @description 검색 화면 URL의 재료 ID를 칩 이름으로 바꿀 때 쓴다. 요청 순서대로 주고, 없는 ID는 뺀다.
+         */
+        get: operations["findByIds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ingredients/autocomplete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 재료 자동완성
+         * @description 이름·별칭의 접두어로 표준 재료를 최대 10개 찾는다. 공백·대소문자는 무시한다.
+         */
+        get: operations["autocomplete"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+}
 export type webhooks = Record<string, never>;
 export interface components {
-    schemas: never;
+    schemas: {
+        OnboardingRequest: {
+            tagIds: number[];
+            allergyIngredientIds: number[];
+            dislikeIngredientIds: number[];
+        };
+        PresignedUrlRequest: {
+            fileName: string;
+            contentType: string;
+            /** Format: int64 */
+            fileSize: number;
+        };
+        PresignedUrlResponse: {
+            uploadUrl: string;
+            imageUrl: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        ReportCreateRequest: {
+            /** @enum {string} */
+            targetType: "RECIPE" | "COMMENT";
+            /** Format: int64 */
+            targetId: number;
+        };
+        ReportCreateResponse: {
+            /** Format: int64 */
+            reportId: number;
+        };
+        RecommendationRequest: {
+            ingredients: string[];
+            cursor?: string;
+            /** Format: int32 */
+            size?: number;
+        };
+        CursorPageResponseRecommendedRecipeResponse: {
+            items: components["schemas"]["RecommendedRecipeResponse"][];
+            nextCursor: string;
+            hasNext: boolean;
+        };
+        RecipeSummaryResponse: {
+            /** Format: int64 */
+            id: number;
+            title: string;
+            mainImageUrl: string;
+            /** @enum {string} */
+            source: "COMMUNITY" | "AI_GENERATED";
+            /** @enum {string} */
+            difficulty: "EASY" | "NORMAL" | "HARD";
+            /** Format: int32 */
+            cookTimeMinutes: number;
+            /** Format: int32 */
+            servings: number;
+            /** Format: int32 */
+            likeCount: number;
+            /** Format: int64 */
+            authorId: number;
+            authorNickname: string;
+            representativeTag: components["schemas"]["TagResponse"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        RecommendedRecipeResponse: {
+            recipe: components["schemas"]["RecipeSummaryResponse"];
+            /** Format: int32 */
+            matchedIngredientCount: number;
+            /** Format: int32 */
+            requiredIngredientCount: number;
+            /** Format: double */
+            matchRate: number;
+            /** Format: double */
+            score: number;
+        };
+        TagResponse: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            type: "CUISINE" | "TASTE" | "PURPOSE" | "DIFFICULTY";
+            name: string;
+            colorKey: string;
+        };
+        AiRecommendationRequest: {
+            ingredients: string[];
+        };
+        AiRecommendationResponse: {
+            /** Format: uuid */
+            jobId: string;
+            /** @enum {string} */
+            status: "PENDING" | "COMPLETED" | "FAILED";
+            recipes: components["schemas"]["RecipeDetailResponse"][];
+            errorCode: string;
+            errorMessage: string;
+        };
+        IngredientItem: {
+            /** Format: int64 */
+            ingredientId: number;
+            name: string;
+            quantity: number;
+            unit: string;
+        };
+        RecipeDetailResponse: {
+            /** Format: int64 */
+            id: number;
+            title: string;
+            mainImageUrl: string;
+            /** @enum {string} */
+            source: "COMMUNITY" | "AI_GENERATED";
+            /** @enum {string} */
+            difficulty: "EASY" | "NORMAL" | "HARD";
+            /** Format: int32 */
+            cookTimeMinutes: number;
+            /** Format: int32 */
+            servings: number;
+            /** Format: int32 */
+            likeCount: number;
+            /** Format: int64 */
+            authorId: number;
+            authorNickname: string;
+            ingredients: components["schemas"]["IngredientItem"][];
+            steps: components["schemas"]["StepItem"][];
+            tags: components["schemas"]["TagItem"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        StepItem: {
+            /** Format: int32 */
+            order: number;
+            content: string;
+            imageUrl: string;
+        };
+        TagItem: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            type: "CUISINE" | "TASTE" | "PURPOSE" | "DIFFICULTY";
+            name: string;
+        };
+        RecipeCreateRequest: {
+            title: string;
+            mainImageUrl?: string;
+            /** @enum {string} */
+            difficulty: "EASY" | "NORMAL" | "HARD";
+            /** Format: int32 */
+            cookTimeMinutes: number;
+            /** Format: int32 */
+            servings: number;
+            ingredients: components["schemas"]["RecipeIngredientRequest"][];
+            steps: components["schemas"]["RecipeStepRequest"][];
+            tagIds?: number[];
+        };
+        RecipeIngredientRequest: {
+            /** Format: int64 */
+            ingredientId: number;
+            quantity?: number;
+            unit?: string;
+        };
+        RecipeStepRequest: {
+            content: string;
+            imageUrl?: string;
+        };
+        RecipeCreateResponse: {
+            /** Format: int64 */
+            recipeId: number;
+        };
+        CommentCreateRequest: {
+            content: string;
+            /** Format: int64 */
+            parentId?: number;
+        };
+        CommentCreateResponse: {
+            /** Format: int64 */
+            commentId: number;
+        };
+        SignupRequest: {
+            /** Format: email */
+            email: string;
+            password: string;
+            nickname: string;
+        };
+        SignupResponse: {
+            /** Format: int64 */
+            userId: number;
+        };
+        RefreshTokenRequest: {
+            refreshToken: string;
+        };
+        TokenResponse: {
+            accessToken: string;
+            refreshToken: string;
+        };
+        SocialLoginRequest: {
+            code: string;
+        };
+        SocialLoginResponse: {
+            accessToken: string;
+            refreshToken: string;
+            newUser: boolean;
+        };
+        LoginRequest: {
+            email: string;
+            password: string;
+        };
+        RecipeUpdateRequest: {
+            title: string;
+            mainImageUrl: string;
+            /** @enum {string} */
+            difficulty: "EASY" | "NORMAL" | "HARD";
+            /** Format: int32 */
+            cookTimeMinutes: number;
+            /** Format: int32 */
+            servings: number;
+            ingredients: components["schemas"]["RecipeIngredientRequest"][];
+            steps: components["schemas"]["RecipeStepRequest"][];
+            tagIds: number[];
+        };
+        CommentUpdateRequest: {
+            content: string;
+        };
+        OnboardingResponse: {
+            preferenceTags: components["schemas"]["TagResponse"][];
+            allergyIngredients: components["schemas"]["IngredientItem"][];
+            dislikeIngredients: components["schemas"]["IngredientItem"][];
+        };
+        CursorPageResponsePersonalizedRecipeResponse: {
+            items: components["schemas"]["PersonalizedRecipeResponse"][];
+            nextCursor: string;
+            hasNext: boolean;
+        };
+        PersonalizedRecipeResponse: {
+            recipe: components["schemas"]["RecipeSummaryResponse"];
+            /** Format: double */
+            score: number;
+        };
+        CursorPageResponseRecipeSummaryResponse: {
+            items: components["schemas"]["RecipeSummaryResponse"][];
+            nextCursor: string;
+            hasNext: boolean;
+        };
+        MyRecipeStatusResponse: {
+            liked: boolean;
+            bookmarked: boolean;
+        };
+        CommentResponse: {
+            /** Format: int64 */
+            id: number;
+            content: string;
+            /** Format: int64 */
+            authorId: number;
+            authorNickname: string;
+            deleted: boolean;
+            hidden: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            replies: components["schemas"]["CommentResponse"][];
+        };
+        CursorPageResponseCommentResponse: {
+            items: components["schemas"]["CommentResponse"][];
+            nextCursor: string;
+            hasNext: boolean;
+        };
+        IngredientAutocompleteResponse: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
+    };
     responses: never;
     parameters: never;
     requestBodies: never;
@@ -14,4 +812,791 @@ export interface components {
     pathItems: never;
 }
 export type $defs = Record<string, never>;
-export type operations = Record<string, never>;
+export interface operations {
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingResponse"];
+                };
+            };
+        };
+    };
+    replace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    issuePresignedUrl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresignedUrlRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresignedUrlResponse"];
+                };
+            };
+        };
+    };
+    report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportCreateResponse"];
+                };
+            };
+        };
+    };
+    recommendByQuery: {
+        parameters: {
+            query: {
+                ingredient: number[];
+                tag?: number[];
+                cursor?: string;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageResponseRecommendedRecipeResponse"];
+                };
+            };
+        };
+    };
+    recommend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecommendationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageResponseRecommendedRecipeResponse"];
+                };
+            };
+        };
+    };
+    request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiRecommendationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiRecommendationResponse"];
+                };
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: {
+                /** @description 태그 id. 여러 개면 모두 가진 레시피만 (tag=1&tag=13) */
+                tag?: number[];
+                /** @description 정렬: LATEST(최신순, 기본), POPULAR(좋아요 수) */
+                sort?: "LATEST" | "POPULAR";
+                /** @description 최근 N일 안에 작성된 레시피만 (생략 시 전체 기간) */
+                days?: number;
+                /** @description 출처: COMMUNITY, AI_GENERATED (생략 시 전체) */
+                source?: "COMMUNITY" | "AI_GENERATED";
+                /** @description 이전 페이지의 nextCursor */
+                cursor?: string;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageResponseRecipeSummaryResponse"];
+                };
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipeCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipeCreateResponse"];
+                };
+            };
+        };
+    };
+    like: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unlike: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    fork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipeCreateResponse"];
+                };
+            };
+        };
+    };
+    list_1: {
+        parameters: {
+            query?: {
+                /** @description 이전 페이지의 nextCursor */
+                cursor?: number;
+                size?: number;
+            };
+            header?: never;
+            path: {
+                recipeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageResponseCommentResponse"];
+                };
+            };
+        };
+    };
+    create_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentCreateResponse"];
+                };
+            };
+        };
+    };
+    bookmark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unbookmark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    signup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignupRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignupResponse"];
+                };
+            };
+        };
+    };
+    refresh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenResponse"];
+                };
+            };
+        };
+    };
+    socialLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialLoginResponse"];
+                };
+            };
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenResponse"];
+                };
+            };
+        };
+    };
+    get_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipeDetailResponse"];
+                };
+            };
+        };
+    };
+    delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipeUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                commentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                commentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_2: {
+        parameters: {
+            query?: {
+                /** @description 태그 종류 (생략 시 전체) */
+                type?: "CUISINE" | "TASTE" | "PURPOSE" | "DIFFICULTY";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagResponse"][];
+                };
+            };
+        };
+    };
+    recommend_1: {
+        parameters: {
+            query?: {
+                /** @description 이전 페이지의 nextCursor */
+                cursor?: string;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageResponsePersonalizedRecipeResponse"];
+                };
+            };
+        };
+    };
+    get_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiRecommendationResponse"];
+                };
+            };
+        };
+    };
+    get_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyRecipeStatusResponse"];
+                };
+            };
+        };
+    };
+    myRecipes: {
+        parameters: {
+            query?: {
+                /** @description 이전 페이지의 nextCursor */
+                cursor?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageResponseRecipeSummaryResponse"];
+                };
+            };
+        };
+    };
+    bookmarks: {
+        parameters: {
+            query?: {
+                /** @description 이전 페이지의 nextCursor */
+                cursor?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageResponseRecipeSummaryResponse"];
+                };
+            };
+        };
+    };
+    findByIds: {
+        parameters: {
+            query: {
+                id: number[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngredientAutocompleteResponse"][];
+                };
+            };
+        };
+    };
+    autocomplete: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngredientAutocompleteResponse"][];
+                };
+            };
+        };
+    };
+}

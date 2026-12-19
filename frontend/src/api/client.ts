@@ -1,5 +1,13 @@
 import createClient from 'openapi-fetch'
-import type { paths } from './schema'
+import type { components, paths } from './schema'
+
+export type Schemas = components['schemas']
+
+/**
+ * 백엔드는 null인 필드를 응답에서 뺀다(jackson non_null). 스펙에는 이 표시가 없어 모든 필드가 필수로 생성되므로,
+ * 빠질 수 있는 필드만 optional로 되돌린다. 키 이름은 스키마로 검사된다.
+ */
+export type Omittable<T, K extends keyof T> = Omit<T, K> & { [P in K]?: T[P] | null }
 
 // 쿠키에 의존하지 않는 토큰 방식. 앱(Capacitor) 웹뷰에서도 같은 방식으로 동작한다.
 export const DEMO_MODE = import.meta.env.MODE === 'demo'

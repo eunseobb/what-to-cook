@@ -20,7 +20,7 @@ export function RecipeBrowse() {
       .then((page) => {
         // 첫 페이지는 덮어써서 StrictMode 이중 호출에도 중복되지 않게 한다
         setRecipes((prev) => (after ? [...prev, ...page.items] : page.items))
-        setCursor(page.hasNext ? page.nextCursor : null)
+        setCursor(page.hasNext ? (page.nextCursor ?? null) : null)
       })
       .catch(() => setError(true))
       .finally(() => setLoading(false))

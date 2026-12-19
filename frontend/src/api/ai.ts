@@ -1,56 +1,14 @@
-import type { Client } from 'openapi-fetch'
-import { api } from './client'
-import type { Difficulty, RecipeSource, TagType } from './recipe'
-import { ApiError, unwrap, type ErrorResponse } from './search'
+import { api, type Omittable, type Schemas } from './client'
+import type { RecipeDetail } from './recipe'
+import { ApiError, unwrap } from './search'
 
-// 백엔드 AiRecommendationResponse·RecipeDetailResponse와 같은 모양(카드에 쓰는 필드만).
-// shortcut: 손으로 맞춘 타입과 경로다. schema.d.ts가 OpenAPI로 생성되면(npm run gen:api) paths·components['schemas']로 바꾼다.
+/** 백엔드 RecipeDetailResponse. 카드에 쓰는 필드만 쓴다. tags는 종류·id 순으로 정렬돼 온다 */
+export type AiRecipe = RecipeDetail
 
-export interface AiRecipe {
-  id: number
-  title: string
-  mainImageUrl: string | null
-  source: RecipeSource
-  difficulty: Difficulty
-  cookTimeMinutes: number
-  servings: number
-  likeCount: number
-  authorId: number | null
-  authorNickname: string | null
-  /** 종류·id 순으로 정렬돼 온다 */
-  tags: { id: number; type: TagType; name: string }[]
-  createdAt: string
-}
-
-interface AiRecommendationResponse {
-  jobId: string
-  status: 'PENDING' | 'COMPLETED' | 'FAILED'
-  /** COMPLETED일 때만 온다 */
+/** recipes는 COMPLETED일 때만, errorCode·errorMessage는 FAILED일 때만 온다 (AI003 서킷 오픈, AI004 타임아웃, AI005 생성 실패) */
+type AiRecommendationResponse = Omittable<Omit<Schemas['AiRecommendationResponse'], 'recipes'>, 'errorCode' | 'errorMessage'> & {
   recipes?: AiRecipe[]
-  /** FAILED일 때만 온다 (AI003 서킷 오픈, AI004 타임아웃, AI005 생성 실패) */
-  errorCode?: string
-  errorMessage?: string
 }
-
-type Responses = {
-  200: { headers: Record<string, unknown>; content: { 'application/json': AiRecommendationResponse } }
-  202: { headers: Record<string, unknown>; content: { 'application/json': AiRecommendationResponse } }
-  default: { headers: Record<string, unknown>; content: { 'application/json': ErrorResponse } }
-}
-
-interface AiPaths {
-  '/api/recommendations/ai': {
-    post: {
-      requestBody: { content: { 'application/json': { ingredients: string[] } } }
-      responses: Responses
-    }
-  }
-  '/api/recommendations/ai/{jobId}': {
-    get: { parameters: { path: { jobId: string } }; responses: Responses }
-  }
-}
-
-const client = api as unknown as Client<AiPaths>
 
 const POLL_INTERVAL_MS = 2000
 // 백엔드 LLM 타임아웃(30s)과 재시도를 넉넉히 덮는 시간. 넘으면 타임아웃(AI004)으로 본다.
@@ -79,11 +37,11 @@ export async function recommendWithAi(ingredients: string[], signal: AbortSignal
   const limited = AbortSignal.any([signal, timeout])
   let job: AiRecommendationResponse
   try {
-    job = await unwrap(client.POST('/api/recommendations/ai', { body: { ingredients }, signal: limited }))
+    job = await unwrap(api.POST('/api/recommendations/ai', { body: { ingredients }, signal: limited }))
     while (job.status === 'PENDING') {
       await sleep(POLL_INTERVAL_MS, limited)
       const { jobId } = job
-      job = await unwrap(client.GET('/api/recommendations/ai/{jobId}', { params: { path: { jobId } }, signal: limited }))
+      job = await unwrap(api.GET('/api/recommendations/ai/{jobId}', { params: { path: { jobId } }, signal: limited }))
     }
   } catch (e) {
     // 화면 이탈로 인한 취소는 그대로 두고, 제한 시간 만료만 재시도 가능한 타임아웃으로 바꾼다
@@ -91,7 +49,7 @@ export async function recommendWithAi(ingredients: string[], signal: AbortSignal
     throw e
   }
   if (job.status === 'FAILED') {
-    throw new ApiError(200, job.errorMessage ?? 'AI 레시피를 만들지 못했습니다.', job.errorCode)
+    throw new ApiError(200, job.errorMessage ?? 'AI 레시피를 만들지 못했습니다.', job.errorCode ?? undefined)
   }
   return job.recipes ?? []
 }

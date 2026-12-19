@@ -1,33 +1,27 @@
-import { API_BASE_URL, endSession, tokenStorage, type Tokens } from './client'
+import createClient from 'openapi-fetch'
+import { API_BASE_URL, endSession, throwIfFailed, tokenStorage, type Schemas } from './client'
+import type { paths } from './schema'
 
 // 백엔드 AuthController(/api/auth)와 같은 모양.
-// shortcut: 손으로 맞춘 타입과 fetch 호출이다. schema.d.ts가 OpenAPI로 생성되면(npm run gen:api) api 클라이언트로 바꾼다.
 
-export interface SignupRequest {
-  email: string
-  password: string
-  nickname: string
-}
+export type SignupRequest = Schemas['SignupRequest']
 
-async function post<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  const data = await res.json().catch(() => null)
-  // 백엔드 ErrorResponse의 message를 그대로 보여준다
-  if (!res.ok) throw new Error(data?.message ?? '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.')
-  return data as T
-}
+// 로그인 전 요청이라 토큰 재발급·로그인 화면 이동을 하는 authFetch를 거치지 않는다
+const publicApi = createClient<paths>({ baseUrl: API_BASE_URL })
+
+// 백엔드 ErrorResponse의 message를 그대로 보여준다
+const FAILED = '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.'
 
 export async function login(email: string, password: string) {
-  tokenStorage.set(await post<Tokens>('/api/auth/login', { email, password }))
+  const { data, error, response } = await publicApi.POST('/api/auth/login', { body: { email, password } })
+  throwIfFailed(response, error, FAILED)
+  tokenStorage.set(data!)
 }
 
 // 가입 API는 토큰을 주지 않으므로 가입 직후 로그인해 토큰을 받는다
 export async function signup(request: SignupRequest) {
-  await post('/api/auth/signup', request)
+  const { error, response } = await publicApi.POST('/api/auth/signup', { body: request })
+  throwIfFailed(response, error, FAILED)
   await login(request.email, request.password)
 }
 
@@ -106,7 +100,12 @@ export function consumeOAuthState(provider: SocialProvider, state: string | null
 
 /** 인가 코드를 백엔드에 보내 로그인한다. 처음 가입한 사용자면 true를 준다. */
 export async function socialLogin(provider: SocialProvider, code: string) {
-  const { newUser, ...tokens } = await post<Tokens & { newUser: boolean }>(`/api/auth/oauth/${provider}`, { code })
+  const { data, error, response } = await publicApi.POST('/api/auth/oauth/{provider}', {
+    params: { path: { provider } },
+    body: { code },
+  })
+  throwIfFailed(response, error, FAILED)
+  const { newUser, ...tokens } = data!
   tokenStorage.set(tokens)
   return newUser
 }
